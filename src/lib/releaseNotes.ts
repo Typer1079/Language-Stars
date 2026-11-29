@@ -12,6 +12,16 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.13.2',
+    date: '2026-11-29',
+    title: 'Clearer passkey sign-in',
+    items: [
+      '🔑 “Sign in with a passkey” replaces “Sign in with Face ID”, and it says how this device confirms it: Face ID on iPhone, Touch ID or your Mac password on a Mac, Windows Hello on a PC, your fingerprint or screen lock on Android.',
+      '❓ “What’s a passkey?” explains it in one line, and tells you what to do if this device has no passkey yet.',
+      '⚙️ Account and the kids’ profile setup use the same words.',
+    ],
+  },
+  {
     version: '1.13.1',
     date: '2026-11-29',
     title: 'Tagalog listening fix',

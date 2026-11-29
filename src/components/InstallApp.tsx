@@ -19,7 +19,7 @@ function detect(): Platform {
 }
 
 const STEPS: Record<Platform, { title: string; steps: string[] }> = {
-  'ios-safari': { title: 'iPhone or iPad (Safari)', steps: ['Tap the Share button (the square with an arrow) at the bottom or top of Safari.', 'Scroll down and tap “Add to Home Screen”.', 'Tap “Add”. Language Stars appears on your Home Screen like an app, and Face ID sign-in works there too.'] },
+  'ios-safari': { title: 'iPhone or iPad (Safari)', steps: ['Tap the Share button (the square with an arrow) at the bottom or top of Safari.', 'Scroll down and tap “Add to Home Screen”.', 'Tap “Add”. Language Stars appears on your Home Screen like an app, and passkey sign-in (Face ID) works there too.'] },
   'ios-other': { title: 'iPhone or iPad', steps: ['Tap the Share button (the square with an arrow) in your browser.', 'Tap “Add to Home Screen”, then “Add”. (If you don’t see it, open this page in Safari.)'] },
   android: { title: 'Android (Chrome)', steps: ['Tap the ⋮ menu at the top right.', 'Tap “Install app” or “Add to Home screen”.', 'Tap “Install”. Language Stars opens from your app drawer.'] },
   'mac-safari': { title: 'Mac (Safari)', steps: ['In the menu bar choose File → Add to Dock.', 'Click “Add”. Language Stars opens from the Dock like any app.'] },

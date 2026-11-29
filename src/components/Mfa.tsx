@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { faceIdMessage, faceIdSupported, hasFaceIdFactor, setUpFaceId, signInWithFaceId, verifyWithFaceId, wasCancelled } from '../lib/faceid'
 import { supabase } from '../lib/supabase'
+import { passkeyWords } from '../lib/passkeyWords'
+
+const W = passkeyWords()
 import { Notice } from './ui/Notice'
 
 // Two-step sign-in with an authenticator app (NIST 800-53 IA-2(1), IA-2(2)).
@@ -55,7 +58,7 @@ export function MfaChallenge({ onDone, onCancel, cancelLabel = 'Sign out' }: { o
       const { data, error: listErr } = await supabase.auth.mfa.listFactors()
       if (listErr) throw listErr
       const factor = data.totp[0]
-      if (!factor) throw new Error('No authenticator code is set up on this account. Use Face ID instead.')
+      if (!factor) throw new Error('No authenticator code is set up on this account. Use your passkey instead.')
       const { error: vErr } = await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code })
       if (vErr) throw new Error('That code didn’t work. Check the time on your phone and try the newest code.')
       onDone()
@@ -72,7 +75,7 @@ export function MfaChallenge({ onDone, onCancel, cancelLabel = 'Sign out' }: { o
       <h1 className="font-kids text-2xl font-bold">Second step</h1>
       {faceId && (
         <button type="button" className="btn-primary mt-6 w-full" disabled={busy} onClick={useFaceId}>
-          {busy ? 'Waiting for Face ID…' : 'Verify with Face ID'}
+          {busy ? `Waiting for ${W.unlock}…` : W.unlock === 'passkey' ? 'Verify with a passkey' : `Verify with ${W.unlock} (passkey)`}
         </button>
       )}
       {faceId && !showCode && hasApp && (
@@ -95,7 +98,7 @@ export function MfaChallenge({ onDone, onCancel, cancelLabel = 'Sign out' }: { o
 }
 
 /** Sets up an authenticator app: shows a QR code, then confirms one code. */
-/** Two-step setup: Face ID first (recommended), an authenticator app as the alternative. */
+/** Two-step setup: a passkey first (recommended), an authenticator app as the alternative. */
 export function MfaEnroll({ onDone, onCancel, mode = 'choose' }: { onDone: () => void; onCancel: () => void; mode?: 'choose' | 'totp' }) {
   const [useApp, setUseApp] = useState(mode === 'totp' || !faceIdSupported())
   const [busy, setBusy] = useState(false)
@@ -125,10 +128,10 @@ export function MfaEnroll({ onDone, onCancel, mode = 'choose' }: { onDone: () =>
   if (finish) {
     return (
       <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-6 py-8">
-        <h1 className="font-kids text-2xl font-bold">Face ID is saved ✓</h1>
-        <p className="mt-1 text-sm text-slate-600">One last tap: sign in with Face ID now to unlock kids’ profiles. From now on, that one tap is all you need.</p>
+        <h1 className="font-kids text-2xl font-bold">Passkey saved ✓</h1>
+        <p className="mt-1 text-sm text-slate-600">One last step: sign in with your passkey now ({W.how}) to unlock kids’ profiles. From now on, that’s all you need.</p>
         <button type="button" className="btn-primary mt-6 w-full py-4 text-base" disabled={busy} onClick={finishSignIn}>
-          {busy ? 'Waiting for Face ID…' : 'Sign in with Face ID'}
+          {busy ? `Waiting for ${W.unlock}…` : '🔑 Sign in with the passkey'}
         </button>
         {error && <Notice tone="error" className="mt-3">{error}</Notice>}
         <button type="button" className="link mt-5 text-sm" onClick={() => setUseApp(true)}>Use an authenticator app instead</button>
@@ -142,10 +145,10 @@ export function MfaEnroll({ onDone, onCancel, mode = 'choose' }: { onDone: () =>
     <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-6 py-8">
       <h1 className="font-kids text-2xl font-bold">Protect kids’ profiles</h1>
       <p className="mt-1 text-sm text-slate-600">
-        Kids’ profiles need a strong sign-in. Face ID is the quickest: it’s saved in Apple Passwords, syncs to your other Apple devices, and needs no codes.
+        Kids’ profiles need a strong sign-in. A passkey is the quickest: you confirm with {W.how}, it’s saved in {W.savedIn}{W.apple ? ' and syncs to your other Apple devices' : ''}, and there are no codes.
       </p>
       <button type="button" className="btn-primary mt-6 w-full py-4 text-base" disabled={busy} onClick={faceId}>
-        {busy ? 'Waiting for Face ID…' : 'Use Face ID (recommended)'}
+        {busy ? `Waiting for ${W.unlock}…` : '🔑 Save a passkey (recommended)'}
       </button>
       {error && <Notice tone="error" className="mt-3">{error}</Notice>}
       <button type="button" className="link mt-5 text-sm" onClick={() => setUseApp(true)}>Use an authenticator app instead</button>

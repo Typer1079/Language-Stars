@@ -2,6 +2,17 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.13.2 — 2026-11-29
+Sign-in wording. No database update.
+- **Passkey wording** (`src/lib/passkeyWords.ts`): the saved thing is called a passkey; the unlock is
+  named for the device (iPhone/iPad Face ID, Mac Touch ID or Mac password, Windows Hello, Android
+  fingerprint or screen lock, Chromebook PIN). The sign-in button is "🔑 Sign in with a passkey" with a
+  line under it ("On this Mac you'll confirm with Touch ID or your Mac password"). When the device has
+  no built-in authenticator (`isUserVerifyingPlatformAuthenticatorAvailable()` false) it says the
+  browser will offer a phone (QR code) or a password manager. "What's a passkey?" explains where it's
+  saved and how to add one. Same wording in the learner-list offer, Account, two-step setup and verify,
+  reactivation and error messages.
+
 ## 1.13.1 — 2026-11-29
 Problem list shows only pending problems. No database update.
 - **Known fixes** (`src/lib/fixes.ts`): each release that fixes reported problems adds an entry

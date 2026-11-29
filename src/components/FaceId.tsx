@@ -13,17 +13,20 @@ import {
   type PasskeyItem,
 } from '../lib/faceid'
 import { formatDate } from '../lib/format'
+import { passkeyWords } from '../lib/passkeyWords'
+
+const W = passkeyWords()
 
 type Msg = { kind: 'error' | 'info'; text: string } | null
 
 function resultMessage(r: Awaited<ReturnType<typeof setUpFaceId>>): Msg {
-  if (r.signIn && r.secondStep) return { kind: 'info', text: 'Face ID is set up. Next time, tap “Sign in with Face ID”, and use Face ID again for the second step.' }
-  if (r.signIn) return { kind: 'info', text: 'Face ID sign-in is set up. Next time, tap “Sign in with Face ID”: one tap opens everything, kids’ profiles included.' }
+  if (r.signIn && r.secondStep) return { kind: 'info', text: `Passkey saved. Next time, tap “Sign in with a passkey” and confirm with ${W.how}; it also works for the second step.` }
+  if (r.signIn) return { kind: 'info', text: `Passkey saved. Next time, tap “Sign in with a passkey” and confirm with ${W.how}: one step opens everything, kids’ profiles included.` }
   if (r.error && !wasCancelled(r.error)) return { kind: 'error', text: faceIdMessage(r.error, 'setup') }
   return null
 }
 
-/** Learner-list card: "Sign in with Face ID next time?" Shown until set up or dismissed. */
+/** Learner-list card: "Skip the password next time?" Shown until a passkey is set up or the card is dismissed. */
 export function FaceIdOffer() {
   const [show, setShow] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -52,12 +55,12 @@ export function FaceIdOffer() {
 
   return (
     <div className="card mt-4 space-y-2 border-sky-200 bg-sky-50">
-      <p className="font-semibold">Sign in with Face ID next time?</p>
-      <p className="text-sm text-slate-600">Saves a passkey in Apple Passwords: no password or code to type, and it works in the Home Screen app.</p>
+      <p className="font-semibold">🔑 Skip the password next time?</p>
+      <p className="text-sm text-slate-600">Save a passkey and sign in with {W.how}. It’s kept in {W.savedIn}: no password or code to type{W.apple ? ', and it works in the Home Screen app' : ''}.</p>
       {message && <p className={`text-sm ${message.kind === 'error' ? 'text-rose-700' : 'text-emerald-700'}`}>{message.text}</p>}
       <div className="flex gap-2">
         <button type="button" className="btn-secondary flex-1" onClick={() => { dismissOffer(); setShow(false) }}>Not now</button>
-        <button type="button" className="btn-primary flex-1" disabled={busy} onClick={setUp}>{busy ? 'Waiting for Face ID…' : 'Set up Face ID'}</button>
+        <button type="button" className="btn-primary flex-1" disabled={busy} onClick={setUp}>{busy ? `Waiting for ${W.unlock}…` : 'Save a passkey'}</button>
       </div>
     </div>
   )
@@ -73,14 +76,14 @@ interface FactorRow {
 }
 
 function describeSignIn(methods: string[]): string {
-  if (methods.some((m) => m === 'passkey' || m === 'webauthn')) return 'Face ID'
-  const parts = [methods.includes('password') ? 'password' : '', methods.includes('mfa/webauthn') ? 'Face ID' : '', methods.includes('totp') || methods.includes('mfa/totp') ? 'authenticator code' : '']
+  if (methods.some((m) => m === 'passkey' || m === 'webauthn')) return 'passkey'
+  const parts = [methods.includes('password') ? 'password' : '', methods.includes('mfa/webauthn') ? 'passkey' : '', methods.includes('totp') || methods.includes('mfa/totp') ? 'authenticator code' : '']
   return parts.filter(Boolean).join(' + ') || methods.join(' + ') || 'password'
 }
 
 /**
  * Account screen: how you sign in and how kids' profiles are protected.
- * Face ID is the default; an authenticator app is optional (a backup, or removed entirely).
+ * A passkey is the default; an authenticator app is optional (a backup, or removed entirely).
  */
 export function SignInMethods({ verified, signedInWith, onAddApp, onSetUp, onVerify, onChanged }: {
   verified: boolean
@@ -130,7 +133,7 @@ export function SignInMethods({ verified, signedInWith, onAddApp, onSetUp, onVer
     const { error } = await supabase.auth.mfa.unenroll({ factorId: f.id })
     if (!error) await supabase.auth.refreshSession()
     setBusy(false)
-    setMessage(error ? { kind: 'error', text: `Couldn’t remove it: ${error.message}` } : { kind: 'info', text: f.type === 'totp' ? 'Authenticator app removed. You won’t be asked for codes anymore.' : 'Face ID second step removed.' })
+    setMessage(error ? { kind: 'error', text: `Couldn’t remove it: ${error.message}` } : { kind: 'info', text: f.type === 'totp' ? 'Authenticator app removed. You won’t be asked for codes anymore.' : 'Passkey second step removed.' })
     refresh()
     onChanged()
   }
@@ -151,11 +154,11 @@ export function SignInMethods({ verified, signedInWith, onAddApp, onSetUp, onVer
 
       <div className="space-y-2 rounded-2xl border border-slate-200 p-3">
         <div className="flex items-center justify-between gap-2">
-          <p className="font-semibold">🙂 Face ID <span className="ml-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">Recommended</span></p>
+          <p className="font-semibold">🔑 Passkey <span className="text-xs font-normal text-slate-500">({W.unlock === 'passkey' ? 'screen lock' : W.unlock} on this {W.device})</span> <span className="ml-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">Recommended</span></p>
           <span className={`text-xs font-bold ${hasFaceId ? 'text-emerald-700' : 'text-slate-500'}`}>{hasFaceId ? 'On' : 'Off'}</span>
         </div>
-        <p className="text-xs text-slate-500">One tap to sign in, and it unlocks kids’ profiles by itself. Saved in Apple Passwords.</p>
-        {passkeys === null && <p className="text-xs text-amber-700">Face ID sign-in isn’t turned on yet (Supabase → Authentication → Passkeys).</p>}
+        <p className="text-xs text-slate-500">Sign in without a password, and it unlocks kids’ profiles by itself. Saved in {W.savedIn}; {W.how} just unlocks it.</p>
+        {passkeys === null && <p className="text-xs text-amber-700">Passkey sign-in isn’t turned on yet (Supabase → Authentication → Passkeys).</p>}
         {Array.isArray(passkeys) && passkeys.map((p) => (
           <div key={p.id} className="flex items-center justify-between gap-3 border-t border-slate-100 pt-2 text-sm">
             <span className="min-w-0 truncate">{p.friendly_name || 'Passkey'} <span className="text-xs text-slate-500">· sign-in · added {when(p.created_at)}</span></span>
@@ -164,13 +167,13 @@ export function SignInMethods({ verified, signedInWith, onAddApp, onSetUp, onVer
         ))}
         {faceIdFactors.map((f) => (
           <div key={f.id} className="flex items-center justify-between gap-3 border-t border-slate-100 pt-2 text-sm">
-            <span className="min-w-0 truncate">{f.name || 'Face ID'} <span className="text-xs text-slate-500">· second step · added {when(f.created)}</span></span>
+            <span className="min-w-0 truncate">{f.name || 'Passkey'} <span className="text-xs text-slate-500">· second step · added {when(f.created)}</span></span>
             <button type="button" className="btn-secondary px-3 py-1.5 text-xs" disabled={busy || !verified} onClick={() => removeFactor(f)}>Remove</button>
           </div>
         ))}
         {faceIdSupported() && passkeys !== null && (
           <button type="button" className="btn-primary w-full" disabled={busy} onClick={verified || factors.length === 0 ? (factors.length === 0 ? onSetUp : addFaceId) : onVerify}>
-            {busy ? 'Waiting for Face ID…' : hasFaceId ? '+ Add Face ID on this device' : 'Set up Face ID'}
+            {busy ? `Waiting for ${W.unlock}…` : hasFaceId ? `+ Add a passkey on this ${W.device}` : 'Save a passkey'}
           </button>
         )}
       </div>
@@ -180,7 +183,7 @@ export function SignInMethods({ verified, signedInWith, onAddApp, onSetUp, onVer
           <p className="font-semibold">🔢 Authenticator app <span className="ml-1 text-xs font-normal text-slate-500">(optional backup)</span></p>
           <span className={`text-xs font-bold ${appFactors.length ? 'text-emerald-700' : 'text-slate-500'}`}>{appFactors.length ? 'On' : 'Off'}</span>
         </div>
-        <p className="text-xs text-slate-500">6-digit codes. Only asked for if Face ID isn’t available. Keep it as a backup in case you replace your phone, or remove it.</p>
+        <p className="text-xs text-slate-500">6-digit codes. Only asked for when a passkey isn’t available. Keep it as a backup in case you replace your phone, or remove it.</p>
         {appFactors.map((f) => (
           <div key={f.id} className="flex items-center justify-between gap-3 border-t border-slate-100 pt-2 text-sm">
             <span className="min-w-0 truncate">{f.name || 'Authenticator'} <span className="text-xs text-slate-500">· added {when(f.created)}</span></span>

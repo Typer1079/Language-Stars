@@ -10,7 +10,7 @@ import { Notice } from './ui/Notice'
 
 /**
  * Accounts with no activity for 90 days are archived automatically. To come back, the account
- * holder proves it's still them: an emailed sign-in link, Face ID, or their authenticator code.
+ * holder proves it's still them: an emailed sign-in link, a passkey, or their authenticator code.
  */
 export function Revalidate({ email, hasMfa, onVerifyCode, onDone, onSignOut }: {
   email: string; hasMfa: boolean
@@ -46,7 +46,7 @@ export function Revalidate({ email, hasMfa, onVerifyCode, onDone, onSignOut }: {
         Confirm it’s you to open it again.
       </p>
       <div className="mt-5 space-y-2.5">
-        {faceIdSupported() && <button type="button" className="btn-primary w-full" disabled={busy} onClick={faceId}>Confirm with Face ID</button>}
+        {faceIdSupported() && <button type="button" className="btn-primary w-full" disabled={busy} onClick={faceId}>🔑 Confirm with your passkey</button>}
         {hasMfa && <button type="button" className="btn-secondary w-full" disabled={busy} onClick={onVerifyCode}>Enter my authenticator code</button>}
         <button type="button" className="btn-secondary w-full" disabled={busy || sent} onClick={emailLink}>{sent ? 'Email sent ✓' : `Email a sign-in link to ${email || 'me'}`}</button>
         {sent && <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Open the email on this device and tap the link. You’ll come straight back here, ready to go.</p>}

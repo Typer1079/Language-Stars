@@ -40,18 +40,18 @@ export function wasCancelled(err: AnyError): boolean {
 export function faceIdMessage(err: AnyError, during: 'signin' | 'setup' | 'verify'): string {
   const code = err?.code ?? ''
   const msg = err?.message ?? ''
-  if (code === 'passkey_disabled') return 'Face ID sign-in isn’t turned on yet (Supabase → Authentication → Passkeys).'
+  if (code === 'passkey_disabled') return 'Passkey sign-in isn’t turned on yet (Supabase → Authentication → Passkeys).'
   if (/webauthn.*(not enabled|disabled)|mfa_webauthn/i.test(code + ' ' + msg))
-    return 'Face ID for the second step isn’t turned on yet (Supabase → Authentication → Multi-Factor → WebAuthn). The 6-digit code still works.'
+    return 'Passkeys for the second step aren’t turned on yet (Supabase → Authentication → Multi-Factor → WebAuthn). The 6-digit code still works.'
   if (code === 'webauthn_credential_not_found')
-    return 'That passkey isn’t for Language Stars. If Apple Passwords offers two, pick the one for Language Stars, or sign in with your password.'
-  if (code === 'webauthn_credential_exists' || code === 'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED') return 'This device already has Face ID set up for your account.'
+    return 'That passkey isn’t for Language Stars. If you’re offered more than one, pick the one for Language Stars, or sign in with your password.'
+  if (code === 'webauthn_credential_exists' || code === 'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED') return 'This device already has a passkey for your account.'
   if (code === 'webauthn_challenge_expired') return 'That took a little too long. Please try again.'
   if (code === 'ERROR_INVALID_DOMAIN' || code === 'ERROR_INVALID_RP_ID')
-    return 'Face ID settings in Supabase don’t match this site’s address (check the Relying Party ID and Origins).'
-  if (during === 'signin') return 'Face ID sign-in didn’t work. You can sign in with your password instead.'
-  if (during === 'verify') return 'Face ID didn’t work. You can enter the 6-digit code instead.'
-  return `Couldn’t set up Face ID${msg ? `: ${msg}` : '.'}`
+    return 'Passkey settings in Supabase don’t match this site’s address (check the Relying Party ID and Origins).'
+  if (during === 'signin') return 'Passkey sign-in didn’t work. No passkey for Language Stars on this device yet? Sign in with your password, then add one in Account.'
+  if (during === 'verify') return 'The passkey didn’t work. You can enter the 6-digit code instead.'
+  return `Couldn’t save the passkey${msg ? `: ${msg}` : '.'}`
 }
 
 function deviceName(): string {

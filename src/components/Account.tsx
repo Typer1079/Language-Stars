@@ -95,7 +95,7 @@ export default function Account(p: Props) {
       const msg = String((err as { message?: string })?.message ?? '')
       if (/Face ID|two-step/i.test(msg)) setNeedsVerify(true)
       setCloseError(/Admin accounts/i.test(msg) ? 'Admin accounts can’t be deleted here. Remove the admin role in the database first.'
-        : /Face ID|two-step/i.test(msg) ? 'This account has children’s profiles. Confirm it’s you with Face ID or your two-step code, then try again.'
+        : /Face ID|two-step/i.test(msg) ? 'This account has children’s profiles. Confirm it’s you with your passkey or two-step code, then try again.'
         : /delete_my_account/.test(msg) ? 'Account deletion isn’t set up yet (database update 013).' : dbMessage(err))
     } finally {
       setBusy(false)

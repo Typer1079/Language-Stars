@@ -39,7 +39,7 @@ export function LinkDevicePanel({ learner, verified }: { learner: Learner; verif
         Let {learner.display_name} sign in on their own device without an email or password. That device can only practice as {learner.display_name}: it can’t see other learners, change the profile, or reach your account. Unlink it anytime.
       </p>
       {!verified ? (
-        <p className="mt-2 text-xs font-semibold text-amber-800">Sign in with Face ID or your authenticator code to link a device.</p>
+        <p className="mt-2 text-xs font-semibold text-amber-800">Sign in with your passkey or authenticator code to link a device.</p>
       ) : code ? (
         <div className="mt-3 rounded-xl bg-white p-3 text-center ring-1 ring-sky-200">
           <div className="text-xs font-semibold text-slate-500">On {learner.display_name}’s device, open this site, tap “I’m a learner: link this device”, and enter:</div>

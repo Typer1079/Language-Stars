@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { faceIdMessage, faceIdOnDevice, faceIdSupported, signInWithFaceId, wasCancelled } from '../lib/faceid'
 import { supabase } from '../lib/supabase'
 import InstallApp from './InstallApp'
@@ -9,6 +9,7 @@ import { KEYS, local } from '../lib/storage'
 import { Notice } from './ui/Notice'
 import { PasswordField } from './ui/PasswordField'
 import { checkPassword, missingSentence, passwordErrorText } from '../lib/password'
+import { deviceCanUnlockPasskeys, passkeyWords } from '../lib/passkeyWords'
 
 type Mode = 'signin' | 'signup' | 'reset'
 
@@ -25,6 +26,10 @@ export default function Auth() {
   const redirectTo = window.location.origin + import.meta.env.BASE_URL
   const canFaceId = faceIdSupported()
   const faceIdFirst = canFaceId && faceIdOnDevice()
+  const words = passkeyWords()
+  const [canUnlock, setCanUnlock] = useState<boolean | undefined>(undefined)
+  const [whatIs, setWhatIs] = useState(false)
+  useEffect(() => { if (canFaceId) void deviceCanUnlockPasskeys().then(setCanUnlock) }, [canFaceId])
 
   async function faceIdSignIn() {
     setBusy(true)
@@ -78,11 +83,23 @@ export default function Auth() {
       {mode === 'signin' && canFaceId && (
         <>
           <button type="button" className={`${faceIdFirst ? 'btn-primary' : 'btn-secondary'} mt-6 w-full`} disabled={busy} onClick={faceIdSignIn}>
-            Sign in with Face ID
+            🔑 Sign in with a passkey
           </button>
+          <p className="mt-2 text-center text-xs leading-relaxed text-slate-500" data-testid="passkey-hint">
+            {canUnlock === false
+              ? <>This {words.device} can’t unlock a passkey by itself. Your browser will offer your phone (scan a code) or a password manager.</>
+              : <>On this {words.device} you’ll confirm with {words.how}.{faceIdFirst ? ' You’ve used a passkey here before.' : ''}</>}
+            {' '}<button type="button" className="link text-xs" aria-expanded={whatIs} onClick={() => setWhatIs((v) => !v)}>What’s a passkey?</button>
+          </p>
+          {whatIs && (
+            <p className="mt-2 rounded-xl bg-indigo-50 px-3 py-2 text-xs leading-relaxed text-indigo-900">
+              A passkey replaces your password. It’s saved in {words.savedIn}{words.apple ? ' and syncs to your iPhone, iPad and Mac' : ''}, and {words.unlock === 'passkey' ? 'your screen lock' : words.unlock} just unlocks it, so nothing about your face or fingerprint is sent anywhere.
+              {' '}No passkey yet? Sign in with your password once, then add one in ⚙️ Account. It also counts as the second step for kids’ profiles, so no codes.
+            </p>
+          )}
           <div className="mt-6 flex items-center gap-3 text-xs text-slate-400">
             <span className="h-px flex-1 bg-slate-200" />
-            or use your password
+            or use your email and password
             <span className="h-px flex-1 bg-slate-200" />
           </div>
         </>

@@ -748,3 +748,18 @@ test('admin: problems an update already fixed are resolved automatically; only p
   await expect(problems).toContainText('Fixed in 1.12.0')
   await expect(problems).toContainText('Not an app bug')
 })
+
+test('sign-in says “passkey” and names how this device confirms it', async ({ browser }) => {
+  const ctx = await browser.newContext({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15' })
+  const page = await ctx.newPage()
+  await page.addInitScript(FAKE_SPEECH)
+  await page.addInitScript(() => { const P = (window as unknown as { PublicKeyCredential?: { isUserVerifyingPlatformAuthenticatorAvailable?: () => Promise<boolean> } }).PublicKeyCredential; if (P) P.isUserVerifyingPlatformAuthenticatorAvailable = async () => true })
+  await mockSupabase(page)
+  await page.goto('./')
+  await expect(page.getByRole('button', { name: '🔑 Sign in with a passkey' })).toBeVisible()
+  await expect(page.getByTestId('passkey-hint')).toContainText('On this Mac you’ll confirm with Touch ID or your Mac password.')
+  await page.getByRole('button', { name: 'What’s a passkey?' }).click()
+  await expect(page.getByText(/A passkey replaces your password/)).toContainText('Apple Passwords')
+  await expect(page.getByText('Face ID', { exact: false })).toHaveCount(0)
+  await ctx.close()
+})
