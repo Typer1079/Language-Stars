@@ -2,6 +2,19 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.14.0 — 2026-11-29
+Onboarding. No database update.
+- **Sign-up**: the create-account form shows the three setup steps. After sign-up the sign-in page
+  shows "Account created! What's next" (confirm the email sent to …, save to the Home Screen and sign
+  in there, then the getting-started list) with the install card inside it.
+- **Getting started** (`GettingStarted.tsx`, `src/lib/gettingStarted.ts`): on the learner list for
+  accounts under 14 days old (or with no learners): account ✓ → add a learner → save a passkey
+  (left out when passkeys are off) → save to the Home Screen (real install prompt on Chrome/Edge,
+  "Show me how" guide on Safari; done when running as the installed app) → play the first round.
+  One step open at a time with its button; optional steps can be skipped; Hide is remembered per
+  account on the device. The separate passkey offer card stays out of the way while it shows.
+- `InstallApp.tsx` split into a shared hook, guide and `InstallButton` for reuse.
+
 ## 1.13.3 — 2026-11-29
 Install as an app. No database update.
 - **Real install prompt** (`src/lib/installPrompt.ts`): `beforeinstallprompt` is caught at startup in

@@ -15,6 +15,8 @@ import { medal } from '../lib/ranks'
 import { gradeFor } from '../lib/levelGuide'
 import { HelpGuide } from './HelpGuide'
 import { Feedback } from './Feedback'
+import { GettingStarted } from './GettingStarted'
+import { setupGuideActive } from '../lib/gettingStarted'
 import { promptInstall, useInstallPrompt } from '../lib/installPrompt'
 import { SubjectSwitch } from './practice/SubjectSwitch'
 import { LinkDevicePanel } from './Devices'
@@ -43,6 +45,8 @@ interface Props {
   /** Only for super admins. */
   onAdmin?: () => void
   onSignOut: () => void
+  /** The signed-in account (for the getting-started steps). */
+  account?: { id: string; createdAt?: string }
 }
 
 export default function LearnerPicker(p: Props) {
@@ -76,6 +80,11 @@ export default function LearnerPicker(p: Props) {
         </div>
       </div>
 
+      {p.account && !p.loading && (
+        <GettingStarted account={p.account} learners={p.learners}
+          onAddLearner={() => { setEditing(null); setPanel('add'); setTimeout(() => document.getElementById('add-learner')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }}
+          onPlay={p.onPick} />
+      )}
       <div className="mt-6">
         <FamilyGoal refreshKey={p.learners.reduce((n, l) => n + l.lifetime_stars, 0)} />
       </div>
@@ -90,7 +99,7 @@ export default function LearnerPicker(p: Props) {
       </div>
       {p.error && <Notice tone="error" className="mt-3">{p.error}</Notice>}
 
-      <FaceIdOffer />
+      {!(p.account && setupGuideActive(p.account.id, p.account.createdAt, p.learners.length)) && <FaceIdOffer />}
 
       {!p.verified && p.hasMfa && (
         <div className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
@@ -124,6 +133,7 @@ export default function LearnerPicker(p: Props) {
       )}
       {wall && <StickerWall learner={wall} onChange={(next) => { void p.onUpdate(next).catch(() => {}) }} onClose={() => setWall(null)} />}
       {editing && <EditReader key={editing.id} verified={p.verified} learner={editing} onCancel={() => setEditing(null)} onSave={async (l) => { await p.onUpdate(l); setEditing(null) }} />}
+      {panel === 'add' && <div id="add-learner" className="scroll-mt-4" />}
       {panel === 'add' && <AddLearner verified={p.verified} onUnlockKids={p.onUnlockKids} onCancel={() => setPanel('none')} onCreate={async (d) => { await p.onCreate(d); setPanel('none') }} />}
       {panel === 'import' && <ImportLearners verified={p.verified} onUnlockKids={p.onUnlockKids} onImport={async (d) => { await p.onImport(d); setPanel('none') }} />}
     </div>

@@ -415,6 +415,7 @@ export default function App() {
         onAccount={() => setView('account')}
         onAdmin={isAdmin ? () => setView('admin') : undefined}
         onSignOut={async () => { await flush(); await supabase.auth.signOut() }}
+        account={{ id: session.user.id, createdAt: session.user.created_at }}
       />
     </>
   )

@@ -41,34 +41,87 @@ const POINT: Partial<Record<Platform, { where: string; icon: string; label: stri
 }
 
 /**
+ * The right install action for this browser: Chrome and Edge open their real install window;
+ * Safari gets "Show me" (steps plus a pointer at Safari's own button); others get the steps.
+ */
+function useInstall() {
+  const [inApp] = useState(runningInstalled)
+  const [platform] = useState(detect)
+  const [guide, setGuide] = useState(false)
+  const [result, setResult] = useState<'dismissed' | null>(null)
+  const { canPrompt, installed } = useInstallPrompt()
+  const install = async () => {
+    const r = await promptInstall()
+    if (r === 'dismissed') setResult('dismissed')
+    if (r === 'unavailable') setGuide(true)
+  }
+  return { inApp, platform, info: STEPS[platform], point: POINT[platform], canPrompt, installed, install, guide, setGuide, result }
+}
+
+/** Steps for this browser, with a bouncing pointer at Safari's own button where it can be shown. */
+function InstallGuide({ platform, onClose }: { platform: Platform; onClose: () => void }) {
+  const info = STEPS[platform]
+  const point = POINT[platform]
+  const safari = platform.includes('safari')
+  return (
+    <div className="fixed inset-0 z-[80] bg-slate-900/70 backdrop-blur-[1px]" role="dialog" aria-modal="true"
+      aria-label={platform === 'mac-safari' || platform === 'desktop-chromium' ? 'How to install Language Stars' : 'How to add Language Stars to your Home Screen'}
+      onClick={onClose}>
+      <div className="mx-auto mt-[18vh] max-w-sm rounded-3xl bg-white p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="text-3xl" aria-hidden="true">📲</div>
+        <h2 className="mt-1 font-kids text-xl font-bold">{platform === 'mac-safari' ? 'Add to your Dock' : platform === 'desktop-chromium' ? 'Install the app' : 'Add to your Home Screen'}</h2>
+        <p className="mt-1 text-xs text-slate-500">
+          {safari ? (platform === 'mac-safari' ? 'Safari doesn’t let websites do this for you, but it takes two clicks:' : 'Safari doesn’t let websites do this for you, but it only takes a few taps:') : 'It only takes a moment:'}
+        </p>
+        <ol className="mt-3 space-y-2">
+          {info.steps.map((s, i) => (
+            <li key={s} className="flex gap-2 text-sm text-slate-700">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-xs font-bold text-white">{i + 1}</span>{s}
+            </li>
+          ))}
+        </ol>
+        <button type="button" className="btn-primary mt-4 w-full" onClick={onClose}>Got it</button>
+      </div>
+      {point?.where && <div className={`pointer-events-none absolute ${point.where} flex flex-col items-center gap-1 text-white`} aria-hidden="true">
+        {platform !== 'ipad-safari' && <><span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-indigo-900 shadow">{point.label}</span><span className="text-2xl leading-none">⬇</span></>}
+        <span className={`flex h-12 w-12 items-center justify-center rounded-full bg-white text-2xl font-black text-indigo-900 shadow-lg ring-4 ring-indigo-400 ${platform === 'ipad-safari' ? '' : 'animate-bounce'}`}>{point.icon}</span>
+        {platform === 'ipad-safari' && <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-indigo-900 shadow">{point.label}</span>}
+      </div>}
+    </div>
+  )
+}
+
+/** Just the install button (for the getting-started steps). Calls onInstalled when it's done here. */
+export function InstallButton({ className = 'btn-primary btn-sm' }: { className?: string }) {
+  const x = useInstall()
+  if (x.inApp || x.installed) return <span className="text-xs font-bold text-emerald-700">✓ Installed</span>
+  return (
+    <>
+      <button type="button" className={className} onClick={() => (x.canPrompt ? void x.install() : x.setGuide(true))}>
+        {x.canPrompt ? 'Install' : 'Show me how'}
+      </button>
+      {x.guide && <InstallGuide platform={x.platform} onClose={() => x.setGuide(false)} />}
+    </>
+  )
+}
+
+/**
  * "Save as an app" for whatever device is in use. Chrome and Edge: the Install button opens the
  * browser's real install dialog. Safari and Firefox don't let a site do that, so it shows the steps,
  * with a pointer to the browser's own button. Hidden when running as the installed app.
  */
 export default function InstallApp({ className = 'mt-8' }: { className?: string }) {
-  const [inApp] = useState(runningInstalled)
-  const [platform] = useState(detect)
+  const x = useInstall()
   const [open, setOpen] = useState(false)
-  const [guide, setGuide] = useState(false)
-  const [result, setResult] = useState<'dismissed' | null>(null)
-  const { canPrompt, installed } = useInstallPrompt()
+  if (x.inApp) return null
+  const { platform, info, point, canPrompt } = x
 
-  if (inApp) return null
-  const info = STEPS[platform]
-  const point = POINT[platform]
-
-  if (installed) {
+  if (x.installed) {
     return (
       <div className={`${className} rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 shadow-sm`} role="status">
         <b>✓ Language Stars is installed.</b> Open it from your {platform === 'android' ? 'Home Screen or app drawer' : 'Dock, Start menu or Launchpad'}.
       </div>
     )
-  }
-
-  const install = async () => {
-    const r = await promptInstall()
-    if (r === 'dismissed') setResult('dismissed')
-    if (r === 'unavailable') setOpen(true)
   }
 
   return (
@@ -82,14 +135,14 @@ export default function InstallApp({ className = 'mt-8' }: { className?: string 
           </div>
         </div>
         {canPrompt ? (
-          <button type="button" className="btn-primary shrink-0 px-3 py-2 text-sm" onClick={() => void install()}>Install</button>
+          <button type="button" className="btn-primary shrink-0 px-3 py-2 text-sm" onClick={() => void x.install()}>Install</button>
         ) : point ? (
-          <button type="button" className="btn-primary shrink-0 px-3 py-2 text-sm" onClick={() => setGuide(true)}>Show me</button>
+          <button type="button" className="btn-primary shrink-0 px-3 py-2 text-sm" onClick={() => x.setGuide(true)}>Show me</button>
         ) : (
           <button type="button" className="btn-secondary shrink-0 px-3 py-2 text-sm" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? 'Hide' : 'How?'}</button>
         )}
       </div>
-      {result === 'dismissed' && <p className="mt-2 text-xs text-slate-500">No problem. You can install it any time from here or from the browser menu.</p>}
+      {x.result === 'dismissed' && <p className="mt-2 text-xs text-slate-500">No problem. You can install it any time from here or from the browser menu.</p>}
       {open && !canPrompt && (
         <div className="mt-3">
           <div className="text-xs font-bold uppercase tracking-wide text-indigo-700">{info.title}</div>
@@ -106,29 +159,7 @@ export default function InstallApp({ className = 'mt-8' }: { className?: string 
           </details>
         </div>
       )}
-      {guide && point && (
-        <div className="fixed inset-0 z-[80] bg-slate-900/70 backdrop-blur-[1px]" role="dialog" aria-modal="true" aria-label="How to add Language Stars to your Home Screen"
-          onClick={() => setGuide(false)}>
-          <div className="mx-auto mt-[18vh] max-w-sm rounded-3xl bg-white p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="text-3xl" aria-hidden="true">📲</div>
-            <h2 className="mt-1 font-kids text-xl font-bold">{platform === 'mac-safari' ? 'Add to your Dock' : 'Add to your Home Screen'}</h2>
-            <p className="mt-1 text-xs text-slate-500">{platform === 'mac-safari' ? 'Safari doesn’t let websites do this for you, but it takes two clicks:' : 'Safari doesn’t let websites do this for you, but it only takes a few taps:'}</p>
-            <ol className="mt-3 space-y-2">
-              {info.steps.map((s, i) => (
-                <li key={s} className="flex gap-2 text-sm text-slate-700">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-xs font-bold text-white">{i + 1}</span>{s}
-                </li>
-              ))}
-            </ol>
-            <button type="button" className="btn-primary mt-4 w-full" onClick={() => setGuide(false)}>Got it</button>
-          </div>
-          {point.where && <div className={`pointer-events-none absolute ${point.where} flex flex-col items-center gap-1 text-white`} aria-hidden="true">
-            {platform !== 'ipad-safari' && platform !== 'mac-safari' && <><span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-indigo-900 shadow">{point.label}</span><span className="text-2xl leading-none">⬇</span></>}
-            <span className={`flex h-12 w-12 items-center justify-center rounded-full bg-white text-2xl font-black text-indigo-900 shadow-lg ring-4 ring-indigo-400 ${platform === 'ipad-safari' || platform === 'mac-safari' ? '' : 'animate-bounce'}`}>{point.icon}</span>
-            {(platform === 'ipad-safari' || platform === 'mac-safari') && <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-indigo-900 shadow">{point.label}</span>}
-          </div>}
-        </div>
-      )}
+      {x.guide && <InstallGuide platform={platform} onClose={() => x.setGuide(false)} />}
     </div>
   )
 }

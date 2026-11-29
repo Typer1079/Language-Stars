@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { faceIdMessage, faceIdOnDevice, faceIdSupported, signInWithFaceId, wasCancelled } from '../lib/faceid'
 import { supabase } from '../lib/supabase'
 import InstallApp from './InstallApp'
+import { runningInstalled } from '../lib/installPrompt'
 import { AgreementChecks, LegalLinks } from './Legal'
 import { StartDeviceLink } from './Devices'
 import { TERMS_VERSION } from '../lib/legal'
@@ -22,6 +23,8 @@ export default function Auth() {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ kind: 'error' | 'info'; text: string } | null>(null)
   const [agree, setAgree] = useState({ adult: false, guardian: false, agree: false })
+  // Just created an account: show what happens next (confirm email, sign in, set up).
+  const [signedUp, setSignedUp] = useState<string | null>(null)
 
   const redirectTo = window.location.origin + import.meta.env.BASE_URL
   const canFaceId = faceIdSupported()
@@ -59,7 +62,9 @@ export default function Auth() {
         if (error) throw new Error('Couldn’t create the account. New sign-ups may be turned off; ask the family admin for an invite.')
         // Recorded in the database at first sign-in (there's no session until the email is confirmed).
         local.setJson(KEYS.pendingTerms, { email: email.trim().toLowerCase(), version: TERMS_VERSION, adult: agree.adult, guardian: agree.guardian })
-        setMessage({ kind: 'info', text: 'Check your email for a confirmation link, then sign in.' })
+        setSignedUp(email.trim())
+        setPassword('')
+        setPassword2('')
         setMode('signin')
       } else {
         await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo })
@@ -79,6 +84,31 @@ export default function Auth() {
       <p className="mt-1 text-sm text-slate-600">
         {mode === 'signin' ? 'Sign in to practice reading, spelling and eight languages.' : mode === 'signup' ? 'Create your account.' : 'Reset your password.'}
       </p>
+
+      {mode === 'signup' && (
+        <ol className="mt-4 grid grid-cols-3 gap-2 text-center text-[11px] font-semibold text-slate-600" aria-label="How setup works">
+          {[['1', '📝', 'Create your account'], ['2', '✉️', 'Confirm your email'], ['3', '🚀', 'Sign in and add learners']].map(([n, icon, t]) => (
+            <li key={n} className={`rounded-xl border p-2 ${n === '1' ? 'border-indigo-300 bg-indigo-50 text-indigo-900' : 'border-slate-200 bg-white/70'}`}>
+              <div className="text-lg" aria-hidden="true">{icon}</div><span className="font-bold">Step {n}</span><br />{t}
+            </li>
+          ))}
+        </ol>
+      )}
+
+      {mode === 'signin' && signedUp && (
+        <section className="mt-5 rounded-2xl border-2 border-emerald-200 bg-emerald-50 p-4" aria-labelledby="next-title" role="status">
+          <h2 id="next-title" className="font-kids text-lg font-bold text-emerald-900">✉️ Account created! What’s next</h2>
+          <ol className="mt-2 space-y-2 text-sm text-emerald-950">
+            <li className="flex gap-2"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold text-white">1</span>
+              <span>Open the email we sent to <b>{signedUp}</b> and tap <b>Confirm</b>. (Not there in a minute? Check spam or promotions.)</span></li>
+            <li className="flex gap-2"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold text-white">2</span>
+              <span>{runningInstalled() ? 'Come back here and sign in below.' : 'Save Language Stars to your Home Screen (below), open it from there, and sign in. Or just sign in below.'}</span></li>
+            <li className="flex gap-2"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold text-white">3</span>
+              <span>A short “Getting started” list walks you through adding learners, saving a passkey and the first round.</span></li>
+          </ol>
+          {!runningInstalled() && <InstallApp className="mt-3" />}
+        </section>
+      )}
 
       {mode === 'signin' && canFaceId && (
         <>
@@ -141,7 +171,7 @@ export default function Auth() {
       </div>
 
       {mode === 'signin' && <StartDeviceLink />}
-      {mode === 'signin' && <InstallApp />}
+      {mode === 'signin' && !signedUp && <InstallApp />}
 
       {/* System use notification (NIST 800-53 AC-8). */}
       <p className="mt-10 text-center text-[11px] leading-relaxed text-slate-500">

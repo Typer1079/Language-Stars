@@ -58,6 +58,8 @@ export interface MockState {
   /** Accounts the admin list shows. */
   users: Record<string, unknown>[]
   terms: string
+  /** When the signed-in account was created (default: long ago). */
+  accountCreated?: string
 }
 
 export function learner(over: Partial<MockLearner> & { id: string; display_name: string }): MockLearner {
@@ -75,7 +77,8 @@ function jwt(methods: string[]) {
   const aal = methods.includes('totp') ? 'aal2' : 'aal1'
   return `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: USER_ID, aal, amr, exp: now + 3600, iat: now, role: 'authenticated', email: 'parent@example.com', session_id: 's1' })}.sig`
 }
-const user = () => ({ id: USER_ID, aud: 'authenticated', role: 'authenticated', email: 'parent@example.com', email_confirmed_at: '2026-01-01T00:00:00Z', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z', factors: [] })
+let accountCreated = '2026-01-01T00:00:00Z'
+const user = () => ({ id: USER_ID, aud: 'authenticated', role: 'authenticated', email: 'parent@example.com', email_confirmed_at: '2026-01-01T00:00:00Z', app_metadata: {}, user_metadata: {}, created_at: accountCreated, factors: [] })
 const session = (methods: string[]) => ({ access_token: jwt(methods), refresh_token: 'r', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, token_type: 'bearer', user: user() })
 
 /** Strong sign-in (Face ID / passkey), as the database's is_strong_session() sees it. */
@@ -90,6 +93,7 @@ const strong = (route: Route) => {
 }
 
 export async function mockSupabase(page: Page, init: Partial<MockState> = {}): Promise<MockState> {
+  accountCreated = init.accountCreated ?? '2026-01-01T00:00:00Z'
   const state: MockState = { learners: [], rounds: [], problems: [], patches: 0, signups: 0, levelUpserts: 0, levelRowsTable: true, subjects: ['reading', 'spanish', 'spelling', 'french', 'portuguese', 'tagalog', 'japanese', 'korean', 'mandarin', 'farsi'], extraLevels: {}, admin: false, rpcCalls: [], users: [], terms: TERMS_VERSION, feedback: [], alerts: { to_email: null, has_key: false, on_signup: true, on_feedback: true, tests: 0 }, ...init }
   await page.route(`${SUPABASE_URL}/**`, async (route) => {
     const req = route.request()

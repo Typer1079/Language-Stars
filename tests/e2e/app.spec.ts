@@ -204,6 +204,11 @@ test('sign-up lists the password requirements and checks them before sending', a
   await page.fill('#password-again', 'Blue-Kite-2026')
   await page.getByRole('button', { name: 'Create account' }).last().click()
   await expect.poll(() => state.signups).toBe(1)
+  // What happens next: confirm the email, save to the Home Screen, sign in, then the setup steps.
+  const next = page.getByRole('status').filter({ hasText: 'Account created! What’s next' })
+  await expect(next).toContainText('new@example.com')
+  await expect(next).toContainText('Confirm')
+  await expect(next.getByText('Save Language Stars as an app')).toBeVisible()
 })
 
 test('admin can give a free account a plan, so it is never paused for inactivity', async ({ page }) => {
@@ -824,4 +829,34 @@ test('on a phone the language button is a full-width, easy-to-tap row', async ({
   await lang.click()
   const choice = (await page.getByRole('group', { name: 'Choose a language' }).getByRole('button', { name: /French/ }).boundingBox())!
   expect(choice.height).toBeGreaterThanOrEqual(52)
+})
+
+test('a new account gets “Getting started” steps on the learner list', async ({ page }) => {
+  await mockSupabase(page)
+  await signIn(page)
+  const guide = page.getByRole('region', { name: '🚀 Getting started' })
+  await expect(guide).toContainText(/1 of [45] done/)
+  await expect(guide.locator('[aria-current="step"]')).toContainText('Add a learner')
+  await guide.getByRole('button', { name: '+ Add learner' }).click()
+  await expect(page.locator('#add-learner')).toBeAttached()
+  await guide.getByRole('button', { name: 'Hide' }).click()
+  await expect(guide).toBeHidden()
+  await page.reload()
+  await expect(page.getByRole('button', { name: /Add learner/ }).first()).toBeVisible()
+  await expect(page.getByRole('region', { name: '🚀 Getting started' })).toHaveCount(0)
+})
+
+test('getting started: optional steps can be skipped, and the last step plays the first round', async ({ page }) => {
+  await mockSupabase(page, { accountCreated: new Date().toISOString(), learners: [learner({ id: 'l1', display_name: 'Ethan', lifetime_stars: 0, mastered: {} })] })
+  await signIn(page)
+  const guide = page.getByRole('region', { name: '🚀 Getting started' })
+  await expect(guide).toBeVisible()
+  const current = guide.locator('[aria-current="step"]')
+  for (let i = 0; i < 4 && !((await current.textContent()) ?? '').includes('Play your first round'); i++) {
+    await current.getByRole('button', { name: /Skip for now|I did it, or skip/ }).click()
+    await page.waitForTimeout(150)
+  }
+  await expect(current).toContainText('Play your first round')
+  await current.getByRole('button', { name: '▶ Play as Ethan' }).click()
+  await expect(page.getByText(/Let's read together|Say this|Hear the word|Listening/).first()).toBeVisible()
 })

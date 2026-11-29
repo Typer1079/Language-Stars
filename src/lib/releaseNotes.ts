@@ -12,6 +12,16 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.14.0',
+    date: '2026-11-29',
+    title: 'A guided start for new families',
+    items: [
+      '📝 Creating an account shows the three steps up front (create, confirm your email, sign in and add learners).',
+      '✉️ After you create the account, a “What’s next” box explains the confirmation email and offers to save Language Stars to your Home Screen right then.',
+      '🚀 New accounts get a “Getting started” list on the learner list: add a learner, save a passkey, save it to your Home Screen (now offered after you sign in, too) and play your first round. Optional steps can be skipped, and Hide puts it away.',
+    ],
+  },
+  {
     version: '1.13.3',
     date: '2026-11-29',
     title: 'One-tap install, and an easier language button',

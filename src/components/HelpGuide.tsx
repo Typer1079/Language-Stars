@@ -87,6 +87,10 @@ export function HelpGuide({ onClose, start = 'rules', highlight }: { onClose: ()
               <li><b>Sticker levels:</b> a sticker is Lv 1 when you buy it and goes up a level each time you grow it. On your sticker wall, tap a sticker to grow it; 🏪 Shop opens the shop. After 🧹 Tidy up, tap 💾 Save view and practice shows your stickers the same way.</li>
               <li><b>Family goal:</b> a parent picks a reward and how many stars it takes. Every star anyone in the family earns counts. On the parent’s screen, stickers can also be given to a brother or sister.</li>
             </Section>
+            <Section title="🚀 Getting started">
+              <li>New accounts see a “Getting started” list on the learner list: add a learner, save a passkey, save Language Stars to your Home Screen, then play the first round. Skip any optional step, or tap Hide.</li>
+              <li>To save it as an app later: ⚙️ Account → Save Language Stars as an app.</li>
+            </Section>
             <Section title="💬 Feedback">
               <li>Tap <b>💬 Feedback</b> (on the learner list, at the top of Help, or in the ⋯ menu while practicing). Type your message, or tap <b>🎤 Speak</b> and say it.</li>
               <li>Tick “You can email me back” if you’d like an answer by email.</li>
