@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { bringStickerForward, buySticker, growCost, growSticker, makeCatalog, MAX_GROW, MAX_STICKER_PX, moveSticker, sellSticker, sellValue, stickerScale, tidyStickers, type CatalogItem } from '../lib/stickers'
 import { FOR_YOU, loadPackChoice, savePackChoice, STICKER_PACKS } from '../lib/stickerPacks'
 import { playChime } from '../lib/sfx'
+import { ownedIds, RARITY, rarityOf, rarityOfPlaced } from '../lib/album'
 import type { ConfettiPiece } from '../lib/confetti'
 import type { Learner, PlacedSticker } from '../lib/types'
 
@@ -58,7 +59,7 @@ function DraggableSticker({ st, onMove, size }: { st: PlacedSticker; onMove: Mov
       ref={el}
       className="placed-sticker"
       title={`${st.label} • drag to move`}
-      style={{ left: `${st.x}%`, top: `${st.y}%`, fontSize: `${Math.min(MAX_STICKER_PX, Math.round(42 * stickerScale(st) * size))}px`, transform: `rotate(${st.rot}deg)` }}
+      style={{ left: `${st.x}%`, top: `${st.y}%`, fontSize: `${Math.min(MAX_STICKER_PX, Math.round(42 * stickerScale(st) * size))}px`, transform: `rotate(${st.rot}deg)`, filter: RARITY[rarityOfPlaced(st)].glow || undefined }}
       onPointerDown={(e) => {
         const r = e.currentTarget.getBoundingClientRect()
         drag.current = { dx: e.clientX - r.left, dy: e.clientY - r.top, x: st.x, y: st.y }
@@ -204,6 +205,7 @@ export function StickerShop({ learner, reason, onChange, onClose, onSignOut }: {
     onChange(next)
     playChime()
   }
+  const owned = ownedIds(learner)
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-labelledby="shop-title"
@@ -239,10 +241,14 @@ export function StickerShop({ learner, reason, onChange, onClose, onSignOut }: {
         <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {catalog.map((item) => {
             const can = learner.spendable_stars >= item.cost
+            const r = rarityOf(item.cost)
+            const isNew = !owned.has(item.id)
             return (
               <button key={item.uid} type="button" disabled={!can} onClick={() => apply(buySticker(learner, item))}
-                className={`flex flex-col items-center justify-between gap-1.5 rounded-2xl border-2 p-3 transition ${can ? 'cursor-pointer border-fuchsia-200 bg-fuchsia-50/50 hover:-translate-y-0.5 hover:bg-fuchsia-100/70' : 'cursor-not-allowed border-slate-200 bg-slate-100 opacity-60'}`}>
-                <span className="text-4xl" style={{ transform: `rotate(${item.rot}deg)` }}>{item.emoji}</span>
+                className={`relative flex flex-col items-center justify-between gap-1.5 rounded-2xl border-2 p-3 transition ${can ? `cursor-pointer ${r === 'common' ? 'border-fuchsia-200' : RARITY[r].ring} bg-fuchsia-50/50 hover:-translate-y-0.5 hover:bg-fuchsia-100/70` : 'cursor-not-allowed border-slate-200 bg-slate-100 opacity-60'}`}>
+                {isNew && <span className="absolute -top-2 -left-1 rounded-full bg-emerald-500 px-1.5 text-[10px] font-black text-white shadow">NEW for your album</span>}
+                <span className="text-4xl" style={{ transform: `rotate(${item.rot}deg)`, filter: RARITY[r].glow || undefined }}>{item.emoji}</span>
+                <span className={`rounded-full px-1.5 text-[10px] font-bold ${RARITY[r].chip}`}>{RARITY[r].label}</span>
                 <span className="font-kids text-sm font-bold">{item.label}</span>
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${can ? 'bg-amber-400 text-slate-900' : 'bg-slate-300 text-slate-600'}`}>{item.cost} ⭐</span>
               </button>
@@ -265,9 +271,9 @@ export function StickerShop({ learner, reason, onChange, onClose, onSignOut }: {
                     className={`flex items-center gap-1 rounded-lg px-2 py-1 transition ${can ? 'bg-purple-600 text-white hover:bg-purple-700' : 'cursor-not-allowed bg-slate-200 text-slate-400'}`}>
                     <span>{st.emoji}</span><span>{st.label} (×{+stickerScale(st).toFixed(2)})</span><span className="rounded bg-amber-300 px-1.5 text-slate-900">{maxed ? 'Max' : `+${cost}⭐`}</span>
                   </button>
-                  <button type="button" title={`Sell ${st.label} for ${sellValue(st)} stars`} onClick={() => apply(sellSticker(learner, st.id))}
+                  <button type="button" title={sellValue(st) ? `Sell ${st.label} for ${sellValue(st)} stars` : `Take ${st.label} off your wall (you can put it back from your album)`} onClick={() => apply(sellSticker(learner, st.id))}
                     className="rounded-lg bg-rose-100 px-2 py-1 text-rose-800 transition hover:bg-rose-200">
-                    Sell +{sellValue(st)}⭐
+                    {sellValue(st) ? `Sell +${sellValue(st)}⭐` : 'Remove'}
                   </button>
                 </div>
               )

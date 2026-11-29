@@ -48,6 +48,7 @@ export function cleanStickers(v: unknown): PlacedSticker[] {
       if (s.scale !== undefined) out.scale = num(s.scale, 0.5, 6, 1)
       if (s.growCount !== undefined) out.growCount = int(s.growCount, 0, 60, 0)
       if (s.spent !== undefined) out.spent = int(s.spent, 1, 1_000_000_000, 1)
+      if (typeof s.item === 'string' && /^[a-z0-9-]{1,60}$/.test(s.item)) out.item = s.item
       return out
     })
 }

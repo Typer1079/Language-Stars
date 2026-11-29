@@ -12,6 +12,20 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.9.0',
+    date: '2026-11-29',
+    title: 'Say it. Star it. Collect it!',
+    items: [
+      '📒 Sticker album: every shop pack is a set to complete. Missing stickers show as shadows, and you can fill a gap right from the album.',
+      'Stickers now have rarity: Common, Rare and Epic. Legendary stickers can\'t be bought; earn them by finishing a set, reaching big levels or star milestones, then put them on your wall for free.',
+      '🎁 Mystery sticker: 2 ⭐ for a surprise from a set, always one you don\'t have yet.',
+      '🛂 Passport: collect a stamp at milestone levels in every subject and language.',
+      '🔥 Streaks: 3 in a row on your own gets a cheer, and from 5 in a row every word earns double stars.',
+      'Practice shows how many more words to the next level, and the round celebration shows new stamps and legendary stickers.',
+      'The shop shows stickers you don\'t have yet first, marked "NEW for your album".',
+    ],
+  },
+  {
     version: '1.8.3',
     date: '2026-11-26',
     title: 'Languages everywhere: cards, progress and saving',

@@ -61,6 +61,12 @@ export function HelpGuide({ onClose, start = 'rules', highlight }: { onClose: ()
               <li>+1 star for each item you get, +1 for each meaning question you answer right.</li>
               <li>Reaching a new best level pays a bonus: the level number × 5 stars (moving back down and up again doesn’t pay twice).</li>
               <li>Spend stars on stickers. Making a sticker bigger costs 1, 2, 3, 5, 8, 13… stars (each step adds the two before it). Selling refunds exactly what you spent on it.</li>
+              <li>🔥 Say 3 in a row on your own for a streak. From 5 in a row, every word earns double stars until you need help.</li>
+            </Section>
+            <Section title="📒 Collect them all!">
+              <li><b>Sticker album:</b> every shop pack is a set. Missing stickers show as shadows; fill the gaps from the album or try a 🎁 Mystery sticker ({'2'} ⭐, always one you don’t have yet).</li>
+              <li><b>Rarity:</b> Common (1 ⭐), Rare (2 ⭐), Epic (3 ⭐). <b>Legendary</b> stickers can’t be bought: earn them by finishing a set, reaching big levels or star milestones, then put them on your wall for free.</li>
+              <li><b>Passport:</b> a stamp at Levels 5, 10, 20 and 30 in every language, and 10, 25, 50, 75 and 100 in Reading and Spelling Bee.</li>
             </Section>
             <Section title="🧠 Meaning questions (Reading)">
               <li>From Level 31, after every other phrase or sentence, Iris asks what it means (3 choices).</li>

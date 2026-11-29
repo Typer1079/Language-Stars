@@ -437,3 +437,47 @@ test('language levels still save on a database that refuses "insert or update" (
   await page.getByRole('group', { name: 'What Daniel practices today' }).getByRole('button', { name: /Languages: Tagalog/ }).click()
   await expect(page.getByRole('group', { name: 'Choose a language' }).getByRole('button', { name: /Level/ })).toHaveCount(8)
 })
+
+test('collect them all: album from the card, fill a gap, a mystery sticker, a legend on the wall, passport stamps', async ({ page }) => {
+  const state = await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', lifetime_stars: 150, spendable_stars: 20, reading_level: 26, reading_best: 26 })] })
+  await signIn(page)
+  await expect(page.getByRole('button', { name: "Ethan's passport" })).toContainText('2 stamps')
+  await page.getByRole('button', { name: "Ethan's sticker album" }).click()
+  const album = page.getByRole('dialog', { name: /Ethan's collection/ })
+  await expect(album).toContainText('Say it. Star it. Collect it!')
+  const treats = album.getByRole('region', { name: 'Cute Treats set' })
+  await expect(treats).toContainText('0/14')
+  await treats.getByRole('button', { name: /Get the common Cute Treats sticker/ }).first().click()
+  await expect(treats).toContainText('1/14')
+  await treats.getByRole('button', { name: /Mystery/ }).click()
+  await expect(album.getByRole('status')).toContainText('Surprise!')
+  await expect(treats).toContainText('2/14')
+  const legends = album.getByRole('region', { name: 'Legendary stickers' })
+  await legends.getByRole('button', { name: 'Put on my wall' }).first().click()
+  await expect(legends).toContainText('✓ On your wall')
+  await expect.poll(() => state.learners[0].stickers.length).toBe(3)
+  await expect.poll(() => (state.learners[0].stickers as { item?: string }[]).map((s) => s.item ?? '').filter((i) => i.startsWith('legend-')).length).toBe(1)
+  await album.getByRole('tab', { name: /Passport/ }).click()
+  const reading = album.getByRole('region', { name: 'Reading passport page' })
+  await expect(reading.getByRole('listitem', { name: 'Reading Level 25 stamp' })).toBeVisible()
+  await expect(reading.getByRole('listitem', { name: 'Reading Level 50 stamp (not yet)' })).toBeVisible()
+})
+
+test('combos: five clean answers in a row earn double stars', async ({ page }) => {
+  const state = await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', lifetime_stars: 41, spendable_stars: 3 })] })
+  await signIn(page)
+  await page.getByRole('button', { name: 'Play as Ethan' }).click()
+  await page.locator('main button:has-text("Listen"), main button:has-text("Tap")').first().click()
+  const badge = page.getByLabel(/5 in a row, double stars/)
+  await expect.poll(async () => {
+    if (await badge.isVisible()) return true
+    const keep = page.getByRole('button', { name: /Keep Reading/ })
+    if (await keep.isVisible()) await keep.click()
+    const prompt = await page.getByRole('status').filter({ hasText: /Say ".+"!/ }).first().innerText().catch(() => '')
+    const target = /Say "(.+?)"!/.exec(prompt)?.[1]
+    if (target) await page.evaluate((w) => (window as unknown as { __say: (t: string) => boolean }).__say(w), target)
+    return badge.isVisible()
+  }, { timeout: 60000, intervals: [700] }).toBe(true)
+  // Five words and one bonus star.
+  await expect.poll(() => state.learners[0].lifetime_stars).toBeGreaterThanOrEqual(41 + 6)
+})

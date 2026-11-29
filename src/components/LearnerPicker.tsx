@@ -4,6 +4,8 @@ import { activeLevel, maxLevel } from '../lib/progress'
 import { FaceIdOffer } from './FaceId'
 import { ProgressView } from './Progress'
 import { StickerWall } from './Stickers'
+import { Album, type AlbumTab } from './Album'
+import { ownedIds, passportStamps, SETS } from '../lib/album'
 import { AVATAR_GROUPS, SKIN_TONES, avatarFor, toneOf, withTone } from '../lib/avatars'
 import { availableSubjects, avatarsAvailable, myRanks } from '../lib/learnersApi'
 import { medal } from '../lib/ranks'
@@ -43,6 +45,8 @@ export default function LearnerPicker(p: Props) {
   const [editing, setEditing] = useState<Learner | null>(null)
   const [viewing, setViewing] = useState<Learner | null>(null)
   const [wall, setWall] = useState<Learner | null>(null)
+  const [album, setAlbum] = useState<{ id: string; tab: AlbumTab } | null>(null)
+  const albumLearner = album ? p.learners.find((x) => x.id === album.id) : undefined
   const [help, setHelp] = useState(false)
 
   return (
@@ -65,7 +69,7 @@ export default function LearnerPicker(p: Props) {
 
       <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
         {p.learners.map((l) => (
-          <LearnerCard key={l.id} learner={l} onMode={(m) => p.onQuickChange({ ...l, mode: m })} onPlay={() => p.onPick(l)} onProgress={() => setViewing(l)} onStickers={() => setWall(l)} onEdit={() => { setPanel('none'); setEditing(l) }} />
+          <LearnerCard key={l.id} learner={l} onMode={(m) => p.onQuickChange({ ...l, mode: m })} onPlay={() => p.onPick(l)} onProgress={() => setViewing(l)} onStickers={() => setWall(l)} onAlbum={(tab) => setAlbum({ id: l.id, tab })} onEdit={() => { setPanel('none'); setEditing(l) }} />
         ))}
         {!p.loading && p.learners.length === 0 && (
           <p className="card text-sm text-slate-600 sm:col-span-2">No learners yet. Add one below, or import a backup from the old app.</p>
@@ -93,6 +97,7 @@ export default function LearnerPicker(p: Props) {
 
       {help && <HelpGuide onClose={() => setHelp(false)} />}
       {viewing && <ProgressView learner={viewing} parentView onClose={() => setViewing(null)} />}
+      {albumLearner && album && <Album learner={albumLearner} start={album.tab} onChange={p.onQuickChange} onClose={() => setAlbum(null)} />}
       {wall && <StickerWall learner={wall} onChange={(next) => { void p.onUpdate(next).catch(() => {}) }} onClose={() => setWall(null)} />}
       {editing && <EditReader key={editing.id} verified={p.verified} learner={editing} onCancel={() => setEditing(null)} onSave={async (l) => { await p.onUpdate(l); setEditing(null) }} />}
       {panel === 'add' && <AddLearner verified={p.verified} onUnlockKids={p.onUnlockKids} onCancel={() => setPanel('none')} onCreate={async (d) => { await p.onCreate(d); setPanel('none') }} />}
@@ -120,7 +125,7 @@ const THEMES = {
 
 /** Form field that holds each subject's starting level. */
 
-function LearnerCard({ learner: l, onPlay, onProgress, onStickers, onEdit, onMode }: { learner: Learner; onPlay: () => void; onProgress: () => void; onStickers: () => void; onEdit: () => void; onMode: (m: Mode) => void }) {
+function LearnerCard({ learner: l, onPlay, onProgress, onStickers, onAlbum, onEdit, onMode }: { learner: Learner; onPlay: () => void; onProgress: () => void; onStickers: () => void; onAlbum: (tab: AlbumTab) => void; onEdit: () => void; onMode: (m: Mode) => void }) {
   // Each learner keeps the same colors (picked from their name), so cards are easy to tell apart.
   const t = (THEMES[l.mode as keyof typeof THEMES] ?? THEMES.spanish)[[...l.display_name].reduce((n, c) => n + c.charCodeAt(0), 0) % 2]
   const level = activeLevel(l)
@@ -170,7 +175,10 @@ function LearnerCard({ learner: l, onPlay, onProgress, onStickers, onEdit, onMod
 
         <div className="mt-3 flex flex-wrap gap-1.5 text-xs font-bold">
           <span className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-900">⭐ {l.lifetime_stars.toLocaleString()}</span>
-          <span className="rounded-full bg-fuchsia-50 px-2.5 py-1 text-fuchsia-800">🎨 {l.stickers.length} sticker{l.stickers.length === 1 ? '' : 's'}</span>
+          <button type="button" onClick={() => onAlbum('stickers')} aria-label={`${l.display_name}'s sticker album`} title="Sticker album: collect them all!"
+            className="rounded-full bg-fuchsia-50 px-2.5 py-1 text-fuchsia-800 ring-1 ring-fuchsia-200 hover:bg-fuchsia-100">📒 {ownedIds(l).size}/{SETS.reduce((n, s) => n + s.items.length, 0)}</button>
+          <button type="button" onClick={() => onAlbum('passport')} aria-label={`${l.display_name}'s passport`} title="Passport: a stamp for each milestone level"
+            className="rounded-full bg-rose-50 px-2.5 py-1 text-rose-800 ring-1 ring-rose-200 hover:bg-rose-100">🛂 {passportStamps(l, availableSubjects()).filter((s) => s.earned).length} stamps</button>
           {overall && (
             <span className={`rounded-full px-2.5 py-1 ${overall.rank <= 3 ? 'bg-gradient-to-r from-amber-200 to-yellow-100 text-amber-900 ring-1 ring-amber-300' : 'bg-indigo-50 text-indigo-800'}`}
               title="Overall world rank (by lifetime stars). Everyone else's names stay private.">

@@ -28,6 +28,8 @@ import { ReadingWord } from './practice/ReadingWord'
 import { SpanishCard } from './practice/SpanishCard'
 import { SpellingCard } from './practice/SpellingCard'
 import { RoundCelebration, type Celebration } from './practice/RoundCelebration'
+import { Album, type AlbumTab } from './Album'
+import { newlyEarned } from '../lib/album'
 
 export type SaveStatus = 'saved' | 'saving' | 'offline' | 'error'
 
@@ -57,6 +59,9 @@ function paceFor(l: Learner, lastRound: { clean: number; attempts: number } | nu
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.userAgent)
 
+/** Clean answers in a row before each one earns a bonus star. */
+const COMBO_DOUBLE = 5
+
 export default function Practice({ learner, onChange, onExit, saveStatus, onActivity, deviceMode = false }: Props) {
   const [round, setRound] = useState<PracticeItem[]>([])
   const [index, setIndex] = useState(0)
@@ -74,6 +79,13 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
   const [progressOpen, setProgressOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
   const [wallOpen, setWallOpen] = useState(false)
+  const [albumOpen, setAlbumOpen] = useState<AlbumTab | null>(null)
+  // Clean answers in a row (said without help). From COMBO_DOUBLE on, each one earns a bonus star.
+  const combo = useRef(0)
+  const bestCombo = useRef(0)
+  const lastItemClean = useRef(false)
+  const [comboShown, setComboShown] = useState(0)
+  const roundStartLearner = useRef<Learner | null>(null)
   const [micHelp, setMicHelp] = useState<'blocked' | 'dictation' | null>(null)
   // Spelling Bee: letters heard so far, a wrong spelling to show, help Iris gave, and typing.
   const [spelled, setSpelled] = useState<string[]>([])
@@ -184,6 +196,9 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
   // ---- word flow ----------------------------------------------------------------------------
 
   const loadWord = useCallback((i: number, opts: { autoBegin: boolean; promptType?: 'quick_listen' | 'gentle_callout' }) => {
+    // A word that wasn't said cleanly (help, Next, misspelled) ends the combo.
+    if (!lastItemClean.current) { combo.current = 0; setComboShown(0) }
+    lastItemClean.current = false
     const items = roundRef.current
     const it = items[i]
     if (!it) return
@@ -222,6 +237,10 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
     celebrateNext.current = null
     levelUpBonus.current = 0
     roundStart.current = { level: activeLevel(learnerRef.current), stars: learnerRef.current.lifetime_stars }
+    roundStartLearner.current = learnerRef.current
+    combo.current = 0
+    bestCombo.current = 0
+    setComboShown(0)
     cleanRef.current = 0
     attemptsRef.current = 0
     stretchClearedRef.current = []
@@ -248,6 +267,9 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
 
   /** Full-screen celebration at the end of a round (or on graduating to the next level). */
   const showCelebration = useCallback((c: Celebration) => {
+    const start = roundStartLearner.current
+    const earned = start ? newlyEarned(start, learnerRef.current) : { stamps: [], legends: [] }
+    c = { ...c, stamps: earned.stamps, legends: earned.legends, bestCombo: bestCombo.current }
     setCelebration(c)
     setRoundDone(true)
     setConfetti(makeConfetti(c.kind === 'levelup' ? 90 : 60))
@@ -338,6 +360,19 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
     onActivity()
     const before = learnerRef.current
     const r = solveWord(before, it, coached, { challenge: Boolean(challengeRef.current) })
+    // Combos: clean answers in a row. From COMBO_DOUBLE on, each earns a bonus star (double stars).
+    let comboNote = ''
+    if (coached) combo.current = 0
+    else {
+      combo.current += 1
+      lastItemClean.current = true
+      bestCombo.current = Math.max(bestCombo.current, combo.current)
+      if (combo.current >= COMBO_DOUBLE) {
+        r.learner = { ...r.learner, lifetime_stars: r.learner.lifetime_stars + 1, spendable_stars: r.learner.spendable_stars + 1 }
+        comboNote = combo.current === COMBO_DOUBLE ? ` • ⚡ ${COMBO_DOUBLE} in a row: double stars!` : ` • ⚡ ${combo.current} in a row: +1 bonus ⭐`
+      } else if (combo.current === 3) comboNote = ' • 🔥 3 in a row!'
+    }
+    setComboShown(combo.current)
     roundLog.current.items += 1
     if (coached) roundLog.current.coached += 1
     else roundLog.current.clean += 1
@@ -357,7 +392,7 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
     setSuccess(true)
     const shown = subject(before.mode).language && it.spanish ? `${it.spanish.en} → ${it.spanish.es}` : before.mode === 'spelling' ? it.target.toUpperCase().split('').join('-') : it.target
     const bonus = r.leveledUpTo ? ` • Level up to ${r.leveledUpTo}!${r.bonus ? ` +${r.bonus} bonus ⭐` : ''}` : ''
-    setFeedback({ title: `⭐ ${shown}!`, sub: `Heard "${heard}"${bonus}`, tone: 'success' })
+    setFeedback({ title: `⭐ ${shown}!`, sub: `Heard "${heard}"${bonus}${comboNote}`, tone: 'success' })
     log('SOLVED', `word="${shown}" coached=${coached} bonus=${r.bonus}`)
 
     const m = newMilestone(before.lifetime_stars, r.learner.lifetime_stars)
@@ -493,7 +528,7 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
 
   // ---- controls ------------------------------------------------------------------------------
 
-  const anyModal = Boolean(shop) || roundDone || logOpen || Boolean(quiz) || progressOpen || helpOpen || Boolean(micHelp) || wallOpen
+  const anyModal = Boolean(shop) || roundDone || logOpen || Boolean(quiz) || progressOpen || helpOpen || Boolean(micHelp) || wallOpen || Boolean(albumOpen)
 
   const answerQuiz = (i: number) => {
     if (!quiz || quiz.picked !== null) return
@@ -648,6 +683,7 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
       {progressOpen && <ProgressView learner={learner} onClose={() => setProgressOpen(false)} />}
       {micHelp && <MicHelp reason={micHelp} onClose={() => setMicHelp(null)} onGranted={() => { setMicHelp(null); log('MIC', 'allowed after help'); setTimeout(() => engineRef.current?.listenNow(), 300) }} />}
       {wallOpen && <StickerWall learner={learner} onChange={onChange} onClose={() => setWallOpen(false)} />}
+      {albumOpen && <Album learner={learner} start={albumOpen} onChange={(l) => { learnerRef.current = l; onChange(l) }} onClose={() => setAlbumOpen(null)} />}
       {helpOpen && <HelpGuide start={learner.mode} highlight={{ mode: learner.mode, level }} onClose={() => setHelpOpen(false)} />}
 
       <header className="relative z-30 mx-auto w-full max-w-5xl px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 sm:px-6">
@@ -678,6 +714,8 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
                 <div className="absolute right-0 z-50 mt-2 w-48 overflow-hidden rounded-2xl border border-slate-200 bg-white text-sm font-semibold shadow-xl" onClick={() => setMenuOpen(false)}>
                   <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50" onClick={() => setProgressOpen(true)}>📈 My progress</button>
                   <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50" onClick={() => setWallOpen(true)}>🖼️ Arrange my stickers</button>
+                  <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50" onClick={() => setAlbumOpen('stickers')}>📒 My sticker album</button>
+                  <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50" onClick={() => setAlbumOpen('passport')}>🛂 My passport</button>
                   <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50" onClick={() => setHelpOpen(true)}>❓ How levels work</button>
                   <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50"
                     onClick={() => { const dark = document.documentElement.classList.contains('dark'); setThemeChoice(dark ? 'light' : 'dark'); setMenuOpen(false) }}>
@@ -721,12 +759,23 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
             <div className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-purple-500 to-amber-400 transition-all duration-300"
               style={{ width: `${Math.round(((index + 1) / (round.length || 10)) * 100)}%` }} />
           </div>
-          <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-500">
-            <span>Road to {top}</span>
-            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-slate-500">
+            {level < top && !challenge && (() => {
+              const p = levelProgress(learner)
+              const toGo = Math.max(0, p.needed - p.done)
+              return <span className="font-bold text-indigo-700">🎯 {toGo === 0 ? `Level ${level + 1} next!` : `${toGo} more ${toGo === 1 ? 'word' : 'words'} to Level ${level + 1}`}</span>
+            })()}
+            <span className="ml-auto">Road to {top}</span>
+            <div className="h-1.5 w-24 overflow-hidden rounded-full bg-slate-200 sm:w-40">
               <div className="h-full rounded-full bg-amber-400" style={{ width: `${(level / top) * 100}%` }} />
             </div>
-            <span>{level}%</span>
+            <span>{Math.round((level / top) * 100)}%</span>
+            {comboShown >= 2 && (
+              <span key={comboShown} className={`celebrate-pop rounded-full px-2 py-0.5 text-xs font-black ${comboShown >= COMBO_DOUBLE ? 'bg-gradient-to-r from-amber-400 to-fuchsia-500 text-white' : 'bg-orange-100 text-orange-700'}`}
+                aria-label={`${comboShown} in a row${comboShown >= COMBO_DOUBLE ? ', double stars' : ''}`}>
+                {comboShown >= COMBO_DOUBLE ? '⚡' : '🔥'} {comboShown} in a row{comboShown >= COMBO_DOUBLE ? ' · 2× ⭐' : ''}
+              </span>
+            )}
           </div>
         </div>
 
@@ -780,6 +829,7 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
           balance={learner.spendable_stars}
           lifetime={learner.lifetime_stars}
           progress={levelProgress(learner)}
+          onAlbum={(tab) => setAlbumOpen(tab)}
           onShop={() => setShop(`Spend your ${learner.spendable_stars} ⭐ in the Sticker Shop!`)}
           onNext={() => {
             const next = celebrateNext.current

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { stageName } from '../../lib/curriculum'
 import { gradeFor } from '../../lib/levelGuide'
 import { subject, type SubjectId } from '../../lib/subjects'
+import type { Legend, Stamp } from '../../lib/album'
 
 export interface Celebration {
   /** 'levelup': mastered the level and moving up. 'round': finished a round at the same level. */
@@ -14,13 +15,18 @@ export interface Celebration {
   bonus: number
   note?: string
   movedDownTo: number | null
+  /** Passport stamps and legendary stickers earned this round. */
+  stamps?: Stamp[]
+  legends?: Legend[]
+  /** Most clean answers in a row this round. */
+  bestCombo?: number
 }
 
 /**
  * Full-screen celebration after a round or when a learner graduates to the next level: what they
  * did, stars earned, and where they're headed next. Then the Sticker Shop, the next round, or exit.
  */
-export function RoundCelebration({ c, name, mode, balance, lifetime, progress, onShop, onNext, onExit, exitLabel }: {
+export function RoundCelebration({ c, name, mode, balance, lifetime, progress, onShop, onAlbum, onNext, onExit, exitLabel }: {
   c: Celebration
   name: string
   mode: SubjectId
@@ -28,6 +34,7 @@ export function RoundCelebration({ c, name, mode, balance, lifetime, progress, o
   lifetime: number
   progress: { done: number; needed: number }
   onShop: () => void
+  onAlbum: (tab: 'stickers' | 'passport') => void
   onNext: () => void
   onExit: () => void
   exitLabel: string
@@ -82,11 +89,28 @@ export function RoundCelebration({ c, name, mode, balance, lifetime, progress, o
           </p>
         )}
 
+        {(c.stamps?.length || c.legends?.length) ? (
+          <div className="celebrate-pop mx-auto mt-3 max-w-sm space-y-2 rounded-3xl bg-white/95 p-3 text-slate-900 shadow-2xl" style={{ animationDelay: '0.3s' }}>
+            {c.stamps?.map((st) => (
+              <button key={st.key} type="button" onClick={() => onAlbum('passport')} className="flex w-full items-center gap-3 rounded-2xl bg-rose-50 px-3 py-2 text-left ring-2 ring-rose-300 hover:bg-rose-100">
+                <span className="text-3xl" aria-hidden="true">{subject(st.subject).icon}</span>
+                <span><span className="block text-xs font-bold uppercase tracking-wide text-rose-700">🛂 New passport stamp!</span><span className="font-bold">{subject(st.subject).label} · Level {st.level}</span></span>
+              </button>
+            ))}
+            {c.legends?.map((g) => (
+              <button key={g.id} type="button" onClick={() => onAlbum('stickers')} className="flex w-full items-center gap-3 rounded-2xl bg-amber-50 px-3 py-2 text-left ring-2 ring-amber-400 hover:bg-amber-100">
+                <span className="text-3xl" style={{ filter: 'drop-shadow(0 0 8px rgb(251 191 36 / 0.9))' }} aria-hidden="true">{g.emoji}</span>
+                <span><span className="block text-xs font-bold uppercase tracking-wide text-amber-700">🏆 Legendary sticker unlocked!</span><span className="font-bold">{g.label}</span> <span className="text-xs text-slate-500">· put it on your wall from your album</span></span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+
         {c.note && <p className="mx-auto mt-3 max-w-sm rounded-2xl bg-white/20 px-3 py-2 text-sm font-semibold">{c.note}</p>}
 
         <div className="mx-auto mt-4 grid max-w-sm grid-cols-3 gap-2 text-sm">
           {c.attempts > 0 && <Stat big={`${c.clean}/${c.attempts}`} small={`${verb} on your own`} />}
-          <Stat big={`+${c.starsEarned} ⭐`} small="this round" />
+          <Stat big={`+${c.starsEarned} ⭐`} small={c.bestCombo && c.bestCombo >= 3 ? `this round · 🔥 ${c.bestCombo} in a row` : 'this round'} />
           <Stat big={`${balance} ⭐`} small={`to spend · ${lifetime.toLocaleString()} lifetime`} />
         </div>
 
@@ -99,6 +123,7 @@ export function RoundCelebration({ c, name, mode, balance, lifetime, progress, o
               🏪 Spend {balance} ⭐ in the Sticker Shop
             </button>
           )}
+          <button type="button" className="btn bg-white/20 text-white hover:bg-white/30" onClick={() => onAlbum('stickers')}>📒 My album &amp; passport</button>
           <button type="button" className="btn bg-white/20 text-white hover:bg-white/30" onClick={onExit}>{exitLabel}</button>
         </div>
       </div>

@@ -2,6 +2,27 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.9.0 — 2026-11-29
+"Say it. Star it. Collect it!" — gamification phase 1. No database update.
+- **Sticker album** (`src/lib/album.ts`, `src/components/Album.tsx`): the Classics and each shop pack are
+  sets. A sticker counts while it's on the wall; missing ones show as silhouettes with "Get" buttons.
+  Placed stickers now save which album item they are (`item`); older ones are matched by picture and
+  name. Opened from the 📒 chip on learner cards, the practice menu and the round celebration.
+- **Rarity**: Common (1 ⭐), Rare (2), Epic (3), with colored borders in the album and shop and a glow
+  on the wall. **Legendary** stickers (21) can't be bought: a full set, Reading 25/50/100, Spelling
+  25/50, any language Level 10, 3 languages started, 10 stamps, 30 different stickers, 3 sets, and 100 /
+  1,000 / 10,000 lifetime stars. Placing one is free; removing one refunds only what was spent growing it.
+- **Mystery sticker**: 2 ⭐, a random sticker from a set that the learner doesn't have yet (no repeats).
+- **Passport**: stamps at Levels 5/10/20/30 for languages and 10/25/50/75/100 for Reading and Spelling,
+  worked out from best levels (nothing new is stored). 🛂 chip on learner cards.
+- **Combos**: 3 clean answers in a row show "🔥 3 in a row!"; from 5 in a row each clean answer earns a
+  bonus star. A badge shows the streak, and the celebration shows the round's best streak.
+- Practice shows "🎯 N more words to Level X", and "Road to" now shows the right percentage for
+  30-level languages (it showed the level number).
+- The round celebration lists new passport stamps and legendary stickers, with a "📒 My album & passport"
+  button. The shop lists stickers the learner doesn't have first, tagged "NEW for your album".
+- Help explains streaks, the album, rarity and the passport.
+
 ## 1.8.3 — 2026-11-26
 - **Fix: levels in the newer languages weren't saved.** The app saves levels to `learner_subjects` with an
   upsert, which updates every column; update 015 only allowed updating `level` and `best`, so every

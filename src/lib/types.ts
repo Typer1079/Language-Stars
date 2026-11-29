@@ -19,6 +19,8 @@ export interface PlacedSticker {
   growCount?: number
   /** Stars spent on this sticker (buying + growing); selling refunds exactly this. */
   spent?: number
+  /** Which album sticker this is ("treats-cupcake-cutie", "legend-stars-100"); older stickers have none. */
+  item?: string
 }
 
 /** A learner profile, stored in the `learners` table. */

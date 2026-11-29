@@ -16,8 +16,10 @@ export function growCost(growCount = 0): number {
 export const MAX_GROW = 60
 
 /** Selling refunds exactly what was spent on the sticker. Older stickers (before costs were tracked) use the old 1, 2, 3 ... prices. */
-export function sellValue(st: Pick<PlacedSticker, 'growCount' | 'spent'>): number {
+export function sellValue(st: Pick<PlacedSticker, 'growCount' | 'spent' | 'item'>): number {
   if (typeof st.spent === 'number' && st.spent >= 1) return Math.floor(st.spent)
+  // Legendary stickers are free: removing one only refunds what was spent growing it.
+  if (st.item?.startsWith('legend-')) return 0
   const g = Number(st.growCount) || 0
   return 1 + (g * (g + 1)) / 2
 }
@@ -55,9 +57,13 @@ export function stickerPoolFor(l: Pick<Learner, 'sticker_style' | 'age_group'>):
   return matched.length >= 4 ? matched : STICKER_POOL
 }
 
-export function makeCatalog(l: Pick<Learner, 'sticker_style' | 'age_group'>, rand: () => number = Math.random, packId: string = FOR_YOU): CatalogItem[] {
+export function makeCatalog(l: Pick<Learner, 'sticker_style' | 'age_group'> & { stickers?: PlacedSticker[] }, rand: () => number = Math.random, packId: string = FOR_YOU): CatalogItem[] {
   const pool = packById(packId)?.items ?? stickerPoolFor(l)
-  return shuffle(pool, rand)
+  // Stickers the learner doesn't have yet come first, so the shop helps fill the album.
+  const have = new Set((l.stickers ?? []).flatMap((st) => [st.item ?? '', `${st.emoji}|${st.label}`]))
+  const owned = (i: StickerItem) => have.has(i.id) || have.has(`${i.emoji}|${i.label}`)
+  const mixed = shuffle(pool, rand)
+  return [...mixed.filter((i) => !owned(i)), ...mixed.filter(owned)]
     .slice(0, 8)
     .map((item) => ({ ...item, uid: newId(), rot: Math.floor(rand() * 24) - 12 }))
 }
@@ -75,6 +81,7 @@ export function buySticker(l: Learner, item: CatalogItem, rand: () => number = M
     rot: item.rot,
     growCount: 0,
     spent: item.cost,
+    item: item.id,
   }
   return { ...l, spendable_stars: l.spendable_stars - item.cost, stickers: [...l.stickers, placed] }
 }
