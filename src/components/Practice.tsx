@@ -17,8 +17,10 @@ import { MicHelp } from './MicHelp'
 import { micBlocked } from '../lib/mic'
 import { gradeFor } from '../lib/levelGuide'
 import { setThemeChoice } from '../lib/theme'
-import { listRounds, logRound, rewardsAvailable, type RoundRecord } from '../lib/learnersApi'
+import { familyGoal, listRounds, logRound, rewardsAvailable, type FamilyGoal, type RoundRecord } from '../lib/learnersApi'
 import { settleGoals } from '../lib/goals'
+import { growUpStickers } from '../lib/growups'
+import { sceneOf } from '../lib/scenes'
 import { avatarFor } from '../lib/avatars'
 import { reportProblem, type ProblemKind } from '../lib/problems'
 import { subject } from '../lib/subjects'
@@ -89,9 +91,13 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
   const roundStartLearner = useRef<Learner | null>(null)
   // Practice history for quests and badges: loaded once, then each finished round is added.
   const history = useRef<RoundRecord[]>([])
+  // The family goal as it was when practice started, plus the learner's stars at that moment.
+  const family = useRef<{ goal: FamilyGoal; base: number } | null>(null)
+  const startLifetime = useRef(learner.lifetime_stars)
   useEffect(() => {
     let live = true
     listRounds(learner.id, 3650).then((r) => { if (live) history.current = [...r, ...history.current] }).catch(() => {})
+    void familyGoal().then((g) => { if (live && g) family.current = { goal: g, base: startLifetime.current } })
     return () => { live = false }
   }, [learner.id])
   const [micHelp, setMicHelp] = useState<'blocked' | 'dictation' | null>(null)
@@ -284,9 +290,19 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
       onChange(g.learner)
       c = { ...c, goals: g.events }
     }
+    // Grow-up stickers take their next form after level-ups.
+    const grown = growUpStickers(learnerRef.current)
+    if (grown.grew.length) {
+      learnerRef.current = grown.learner
+      onChange(grown.learner)
+    }
     const start = roundStartLearner.current
     const earned = start ? newlyEarned(start, learnerRef.current) : { stamps: [], legends: [] }
-    c = { ...c, stamps: earned.stamps, legends: earned.legends, bestCombo: bestCombo.current }
+    const fam = family.current
+    c = {
+      ...c, stamps: earned.stamps, legends: earned.legends, bestCombo: bestCombo.current, grew: grown.grew,
+      family: fam ? { ...fam.goal, progress: fam.goal.progress + Math.max(0, learnerRef.current.lifetime_stars - fam.base) } : undefined,
+    }
     setCelebration(c)
     setRoundDone(true)
     setConfetti(makeConfetti(c.kind === 'levelup' ? 90 : 60))
@@ -837,7 +853,7 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
         )}
       </main>
 
-      {!wide && <StickerBoard name={learner.display_name} stickers={learner.stickers} onMove={moveOne} onShop={() => openShop('Pick a sticker for your board!')} />}
+      {!wide && <StickerBoard name={learner.display_name} stickers={learner.stickers} onMove={moveOne} onShop={() => openShop('Pick a sticker for your board!')} scene={sceneOf(learner)} />}
 
       {roundDone && celebration && !shop && (
         <RoundCelebration

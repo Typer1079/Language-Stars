@@ -530,3 +530,56 @@ test('before update 020, quests and badges show but nothing is paid', async ({ p
   await page.getByRole('button', { name: "Ethan's quests and badges" }).click()
   await expect(page.getByText(/paid once database update 020/)).toBeVisible()
 })
+
+test('star map: a sky per subject with constellations that light up', async ({ page }) => {
+  await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', reading_level: 14, reading_best: 14 })] })
+  await signIn(page)
+  await page.getByRole('button', { name: "Ethan's sticker album" }).click()
+  const album = page.getByRole('dialog', { name: /Ethan's collection/ })
+  await album.getByRole('tab', { name: /Star map/ }).click()
+  await expect(album).toContainText('13/100 stars lit')
+  await expect(album.getByRole('img', { name: /The Seedling: levels 1 to 10, 10 of 10 stars lit/ })).toBeVisible()
+  await expect(album.getByRole('img', { name: /The Kite: levels 11 to 20, 3 of 10 stars lit/ })).toBeVisible()
+})
+
+test('wall scenes: locked ones say how to unlock them; an unlocked one is saved', async ({ page }) => {
+  const state = await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', lifetime_stars: 1500 })] })
+  await signIn(page)
+  await page.getByRole('button', { name: "Ethan's stickers" }).click()
+  await page.getByRole('button', { name: /Scene/ }).click()
+  const scenes = page.getByRole('group', { name: 'Choose a scene' })
+  await expect(scenes.getByRole('button', { name: /Beach/ })).toBeDisabled()
+  await expect(scenes).toContainText('Complete any sticker set')
+  await scenes.getByRole('button', { name: /Outer space/ }).click()
+  await expect.poll(() => (state.learners[0].rewards as { scene?: string } | undefined)?.scene).toBe('space')
+  await expect(page.getByRole('button', { name: /Print/ })).toBeVisible()
+})
+
+test('family goal: a parent sets it on the learner list, and stickers can be given to a sibling', async ({ page }) => {
+  const state = await mockSupabase(page, { family: null, learners: [
+    learner({ id: 'l1', display_name: 'Ethan', stickers: [{ id: 's1', emoji: '🧁', label: 'Cupcake Cutie', item: 'treats-cupcake-cutie', x: 10, y: 10, rot: 0, spent: 1 }] }),
+    learner({ id: 'l2', display_name: 'Olivia' }),
+  ] })
+  await signIn(page)
+  await page.getByRole('button', { name: /Set a family goal/ }).click()
+  await page.getByRole('button', { name: '2,000 ⭐' }).click()
+  await page.getByRole('button', { name: 'Start the goal' }).click()
+  const goal = page.getByRole('region', { name: 'Family goal' })
+  await expect(goal).toContainText('Family movie night')
+  await expect(goal).toContainText('0 of 2,000 ⭐')
+  expect(state.family?.target).toBe(2000)
+
+  await page.getByRole('button', { name: "Ethan's sticker album" }).click()
+  const gift = page.getByRole('region', { name: 'Give a sticker' })
+  await gift.getByRole('button', { name: /Give/ }).click()
+  await expect(page.getByRole('status')).toContainText('now on Olivia')
+  await expect.poll(() => state.learners[1].stickers.length).toBe(1)
+  await expect.poll(() => state.learners[0].stickers.length).toBe(0)
+})
+
+test('before update 021 there is no family goal card', async ({ page }) => {
+  await mockSupabase(page, { familyGoals: false, learners: [learner({ id: 'l1', display_name: 'Ethan' })] })
+  await signIn(page)
+  await expect(page.getByRole('button', { name: 'Play as Ethan' })).toBeVisible()
+  await expect(page.getByText(/family goal/i)).toHaveCount(0)
+})

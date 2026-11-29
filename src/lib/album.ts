@@ -14,6 +14,7 @@ import { STICKER_PACKS } from './stickerPacks'
 import { STICKER_POOL, type StickerItem } from './stickerPool'
 import { buySticker, MAX_STICKERS } from './stickers'
 import { SUBJECTS, subjectBest, type Subject } from './subjects'
+import { GROW_CHAINS } from './growups'
 import { newId, type Learner, type Mode, type PlacedSticker } from './types'
 
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary'
@@ -81,6 +82,7 @@ const SET_LEGENDS: Record<string, [string, string]> = {
   cars: ['🎖️', 'Racing Legend'],
   moto: ['🌋', 'Volcano Rider'],
   sports: ['🏟️', 'Stadium Star'],
+  growups: ['🦚', 'Grown-Up Garden'],
 }
 
 export const LEGENDS: Legend[] = [
@@ -173,4 +175,21 @@ export function rarityOfPlaced(st: Pick<PlacedSticker, 'item' | 'emoji' | 'label
   if (id?.startsWith('legend-')) return 'legendary'
   const item = id ? ALL_ITEMS.find((i) => i.id === id) : undefined
   return item ? rarityOf(item.cost) : 'common'
+}
+
+/**
+ * Gives one of a learner's stickers to a brother or sister (parents' screen only). Legendary
+ * stickers stay with whoever earned them; a grow-up starts growing with the new owner.
+ */
+export function giftSticker(from: Learner, to: Learner, stickerId: string, rand: () => number = Math.random): { from: Learner; to: Learner } | null {
+  const st = from.stickers.find((s) => s.id === stickerId)
+  if (!st || isLegend(st) || from.id === to.id || to.stickers.length >= MAX_STICKERS) return null
+  const moved: PlacedSticker = {
+    ...st, id: newId(), x: 10 + rand() * 72, y: 14 + rand() * 64,
+    ...(st.evo ? { evo: { subject: to.mode, start: subjectBest(to, to.mode) } } : {}),
+  }
+  // A grow-up starts again from its first form with its new owner.
+  const chain = GROW_CHAINS.find((c) => c.id === st.item)
+  if (chain && st.evo) Object.assign(moved, { emoji: chain.stages[0][0], label: chain.stages[0][1] })
+  return { from: { ...from, stickers: from.stickers.filter((s) => s.id !== stickerId) }, to: { ...to, stickers: [...to.stickers, moved] } }
 }

@@ -2,6 +2,8 @@ import { shuffle } from './progress'
 import { STICKER_POOL, type StickerItem } from './stickerPool'
 import { FOR_YOU, packById } from './stickerPacks'
 import { newId, type Learner, type PlacedSticker } from './types'
+import { isGrowUp } from './growups'
+import { subjectBest } from './subjects'
 
 /** Growing follows the Fibonacci sequence: 1, 2, 3, 5, 8, 13, 21 ... stars. */
 export function growCost(growCount = 0): number {
@@ -82,6 +84,8 @@ export function buySticker(l: Learner, item: CatalogItem, rand: () => number = M
     growCount: 0,
     spent: item.cost,
     item: item.id,
+    // Grow-ups grow with the subject being practiced when they were bought.
+    ...(isGrowUp(item.id) ? { evo: { subject: l.mode, start: subjectBest(l, l.mode) } } : {}),
   }
   return { ...l, spendable_stars: l.spendable_stars - item.cost, stickers: [...l.stickers, placed] }
 }

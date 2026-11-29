@@ -326,3 +326,11 @@ html.dark img, html.dark video { filter: none; }
   .celebrate-pop, .celebrate-float { animation: none; }
   .celebrate-float { display: none; }
 }
+
+/* Printing the sticker wall as a poster: only the wall shows, filling the page. */
+@media print {
+  body:has(.print-wall) * { visibility: hidden; }
+  body:has(.print-wall) .print-wall, body:has(.print-wall) .print-wall * { visibility: visible; }
+  body:has(.print-wall) .print-wall { position: fixed; inset: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .no-print { display: none !important; }
+}

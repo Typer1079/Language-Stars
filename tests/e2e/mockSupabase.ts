@@ -41,6 +41,9 @@ export interface MockState {
   levelRowsTable: boolean
   /** Act like the database before update 020 (no learners.rewards). */
   noRewards?: boolean
+  /** The family goal (database update 021); `familyGoals: false` acts like an older database. */
+  family?: { title: string; target: number; progress: number } | null
+  familyGoals?: boolean
   /** Act like the database before update 019: "insert or update" on learner_subjects is refused. */
   upsertDenied?: boolean
   /** Rows in the subjects table (all subjects after update 017; none before 015). */
@@ -204,6 +207,12 @@ export async function mockSupabase(page: Page, init: Partial<MockState> = {}): P
           return json(null)
         }
         case 'subjects_in_sync': return json({ rows: state.learners.length * 3, mismatched: 0 })
+        case 'family_goal':
+          if (state.familyGoals === false) return json({ code: 'PGRST202', message: 'Could not find the function public.family_goal' }, 404)
+          return json(state.family ?? null)
+        case 'set_family_goal':
+          state.family = body.goal_title ? { title: body.goal_title, target: body.goal_target, progress: 0 } : null
+          return json(state.family)
         case 'admin_subject_levels': {
           const modes: Record<string, number> = {}
           for (const l of state.learners) modes[l.mode] = (modes[l.mode] ?? 0) + 1

@@ -442,3 +442,21 @@ export async function reactivateAfterInactivity(): Promise<boolean> {
   return !error && data === true
 }
 export const rewardsAvailable = () => !missing.has('rewards')
+
+// ---- family goal (database update 021) ---------------------------------------------------------
+
+export interface FamilyGoal { title: string; target: number; progress: number }
+
+/** The family's shared star goal; null if none is set, undefined before update 021. */
+export async function familyGoal(): Promise<FamilyGoal | null | undefined> {
+  const { data, error } = await supabase.rpc('family_goal')
+  if (error) return undefined
+  return (data as FamilyGoal | null) ?? null
+}
+
+/** Sets a new family goal (counting stars from now), or clears it with a null title. */
+export async function setFamilyGoal(title: string | null, target = 0): Promise<FamilyGoal | null> {
+  const { data, error } = await supabase.rpc('set_family_goal', { goal_title: title, goal_target: target })
+  if (error) throw new Error(dbMessage(error))
+  return (data as FamilyGoal | null) ?? null
+}

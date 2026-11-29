@@ -1,5 +1,6 @@
 import { KEYS, local } from './storage'
 import type { StickerItem } from './stickerPool'
+import { GROW_CHAINS } from './growups'
 
 /** Themed packs a learner can pick for their next shop visit. All original (built-in emoji only). */
 export interface StickerPack {
@@ -18,6 +19,11 @@ const item = (pack: string, emoji: string, label: string, cost = 1): StickerItem
 })
 
 export const STICKER_PACKS: StickerPack[] = [
+  {
+    // Grow-ups change form as the learner levels up (see growups.ts).
+    id: 'growups', name: 'Grow-ups', icon: '🐣',
+    items: GROW_CHAINS.map((c) => ({ id: c.id, emoji: c.stages[0][0], label: c.stages[0][1], cost: c.cost, themes: ['pack:growups'] })),
+  },
   {
     id: 'treats', name: 'Cute Treats', icon: '🧁',
     items: [

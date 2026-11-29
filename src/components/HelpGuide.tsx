@@ -74,6 +74,12 @@ export function HelpGuide({ onClose, start = 'rules', highlight }: { onClose: ()
               <li><b>Day streak:</b> practice every day to grow it. Every 7 days in a row earns a 🛡️ shield (up to 2) that covers one missed day. A streak never takes away stars or stickers.</li>
               <li>Stars for quests and badges are added at the end of the round.</li>
             </Section>
+            <Section title="🌌 Star map, grow-ups, scenes and family">
+              <li><b>Star map:</b> every 10 levels make a constellation, one star per level. A star glows brighter as you learn its words and shines once you pass the level. Fill your sky!</li>
+              <li><b>Grow-ups</b> (in the shop): they change form as you level up in the subject you bought them in: after 1, 3 and 6 new levels (🥚 → 🐣 → 🐥 → 🦅).</li>
+              <li><b>Scenes:</b> backgrounds for your sticker wall, unlocked by collecting. 🖨️ Print turns your wall into a poster.</li>
+              <li><b>Family goal:</b> a parent picks a reward and how many stars it takes. Every star anyone in the family earns counts. On the parent’s screen, stickers can also be given to a brother or sister.</li>
+            </Section>
             <Section title="🧠 Meaning questions (Reading)">
               <li>From Level 31, after every other phrase or sentence, Iris asks what it means (3 choices).</li>
               <li>From Level 56, every word and sentence gets a meaning question.</li>

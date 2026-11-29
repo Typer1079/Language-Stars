@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
-  buyFromAlbum, buyMystery, GREETING, LEGENDS, MYSTERY_COST, ownedIds, passportStamps, placeLegend, RARITY, rarityOf,
+  buyFromAlbum, buyMystery, GREETING, isLegend, LEGENDS, MYSTERY_COST, ownedIds, passportStamps, placeLegend, RARITY, rarityOf,
   SETS, setProgress, stampLevels, type StickerSet,
 } from '../lib/album'
 import { availableSubjects } from '../lib/learnersApi'
@@ -9,18 +9,22 @@ import { MAX_STICKERS } from '../lib/stickers'
 import type { StickerItem } from '../lib/stickerPool'
 import type { Learner } from '../lib/types'
 import { Goals } from './Goals'
+import { StarMap } from './StarMap'
 
-export type AlbumTab = 'stickers' | 'passport' | 'goals'
+export type AlbumTab = 'stickers' | 'passport' | 'goals' | 'sky'
 
 /**
  * "Say it. Star it. Collect it!" The sticker album (sets, rarity, legendary stickers, mystery
  * stickers) and the passport (a stamp for each milestone level). Outside practice, no microphone.
  */
-export function Album({ learner, onChange, onClose, start = 'stickers' }: {
+export function Album({ learner, onChange, onClose, start = 'stickers', family = [], onGift }: {
   learner: Learner
   onChange: (l: Learner) => void
   onClose: () => void
   start?: AlbumTab
+  /** Brothers and sisters (parents' screen): stickers can be given to them. */
+  family?: Learner[]
+  onGift?: (toId: string, stickerId: string) => boolean
 }) {
   const l = learner
   const [tab, setTab] = useState<AlbumTab>(start)
@@ -69,6 +73,7 @@ export function Album({ learner, onChange, onClose, start = 'stickers' }: {
           <Tab on={tab === 'stickers'} onClick={() => setTab('stickers')}>📒 Sticker album <span className="opacity-70">{collected}/{total}</span></Tab>
           <Tab on={tab === 'passport'} onClick={() => setTab('passport')}>🛂 Passport <span className="opacity-70">{stampsEarned}/{stamps.length}</span></Tab>
           <Tab on={tab === 'goals'} onClick={() => setTab('goals')}>🎯 Quests &amp; badges</Tab>
+          <Tab on={tab === 'sky'} onClick={() => setTab('sky')}>🌌 Star map</Tab>
         </div>
       </div>
 
@@ -90,6 +95,10 @@ export function Album({ learner, onChange, onClose, start = 'stickers' }: {
 
               <Legends learner={l} onPlace={(id, label) => apply(placeLegend(l, id), `🏆 ${label} is on your wall!`)} />
 
+              {onGift && family.length > 0 && l.stickers.some((s) => !isLegend(s)) && (
+                <Gift learner={l} family={family} onGift={(to, st, label) => { if (onGift(to, st)) { playChime(); setToast(label) } }} />
+              )}
+
               {SETS.map((set) => (
                 <SetPage key={set.id} set={set} learner={l} owned={owned}
                   onBuy={(item) => apply(buyFromAlbum(l, item), `${item.emoji} ${item.label} added to your album!`)}
@@ -101,8 +110,10 @@ export function Album({ learner, onChange, onClose, start = 'stickers' }: {
             </>
           ) : tab === 'passport' ? (
             <Passport learner={l} />
-          ) : (
+          ) : tab === 'goals' ? (
             <Goals learner={l} />
+          ) : (
+            <StarMap learner={l} />
           )}
         </div>
       </div>
@@ -251,5 +262,39 @@ function Passport({ learner }: { learner: Learner }) {
         })}
       </div>
     </>
+  )
+}
+
+/** Give one of your stickers to a brother or sister. */
+function Gift({ learner, family, onGift }: { learner: Learner; family: Learner[]; onGift: (toId: string, stickerId: string, message: string) => void }) {
+  const mine = learner.stickers.filter((s) => !isLegend(s))
+  const [st, setSt] = useState(mine[0]?.id ?? '')
+  const [to, setTo] = useState(family[0]?.id ?? '')
+  const chosen = mine.find((s) => s.id === st) ?? mine[0]
+  const friend = family.find((f) => f.id === to) ?? family[0]
+  if (!chosen || !friend) return null
+  const full = friend.stickers.length >= MAX_STICKERS
+  return (
+    <section aria-label="Give a sticker" className="mb-4 rounded-3xl border-2 border-teal-200 bg-teal-50/50 p-4">
+      <h3 className="mb-1 font-kids text-lg font-bold text-teal-900">🎁 Give a sticker</h3>
+      <p className="mb-3 text-xs text-teal-900/80">Share one of {learner.display_name}’s stickers with family. Legendary stickers stay with whoever earned them.</p>
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="text-xs font-bold text-slate-700">Sticker
+          <select className="mt-1 block rounded-xl border border-slate-300 bg-white px-2 py-1.5 text-sm" value={chosen.id} onChange={(e) => setSt(e.target.value)}>
+            {mine.map((s) => <option key={s.id} value={s.id}>{s.emoji} {s.label}</option>)}
+          </select>
+        </label>
+        <label className="text-xs font-bold text-slate-700">To
+          <select className="mt-1 block rounded-xl border border-slate-300 bg-white px-2 py-1.5 text-sm" value={friend.id} onChange={(e) => setTo(e.target.value)}>
+            {family.map((f) => <option key={f.id} value={f.id}>{f.display_name}</option>)}
+          </select>
+        </label>
+        <button type="button" disabled={full} className="btn-primary btn-sm"
+          onClick={() => onGift(friend.id, chosen.id, `🎁 ${chosen.emoji} ${chosen.label} is now on ${friend.display_name}’s wall!`)}>
+          Give {chosen.emoji}
+        </button>
+        {full && <span className="text-xs text-rose-700">{friend.display_name}’s wall is full.</span>}
+      </div>
+    </section>
   )
 }

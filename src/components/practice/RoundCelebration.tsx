@@ -23,6 +23,10 @@ export interface Celebration {
   bestCombo?: number
   /** Quests finished, badges earned and the day streak (paid out at the end of the round). */
   goals?: GoalEvents
+  /** Grow-up stickers that took their next form. */
+  grew?: { from: string; to: string; label: string }[]
+  /** The family's shared star goal, including this round. */
+  family?: { title: string; target: number; progress: number }
 }
 
 /**
@@ -111,6 +115,14 @@ export function RoundCelebration({ c, name, mode, balance, lifetime, progress, o
           </div>
         )}
 
+        {c.grew && c.grew.length > 0 && (
+          <div className="celebrate-pop mx-auto mt-3 max-w-sm space-y-1 rounded-3xl bg-white/95 p-3 text-sm text-slate-900 shadow-2xl" style={{ animationDelay: '0.25s' }}>
+            {c.grew.map((g, i) => (
+              <p key={i} className="font-semibold"><span className="text-2xl" aria-hidden="true">{g.from} → {g.to}</span> Your sticker grew up: <b>{g.label}</b>!</p>
+            ))}
+          </div>
+        )}
+
         {(c.stamps?.length || c.legends?.length) ? (
           <div className="celebrate-pop mx-auto mt-3 max-w-sm space-y-2 rounded-3xl bg-white/95 p-3 text-slate-900 shadow-2xl" style={{ animationDelay: '0.3s' }}>
             {c.stamps?.map((st) => (
@@ -127,6 +139,14 @@ export function RoundCelebration({ c, name, mode, balance, lifetime, progress, o
             ))}
           </div>
         ) : null}
+
+        {c.family && (
+          <div className="mx-auto mt-3 max-w-sm rounded-2xl bg-white/20 px-3 py-2 text-left text-sm font-semibold">
+            <p>👨‍👩‍👧 Family goal: {c.family.title}{c.family.progress >= c.family.target ? ' 🎉 reached!' : ''}</p>
+            <div className="mt-1 h-2 overflow-hidden rounded-full bg-white/30"><div className="h-full rounded-full bg-emerald-300" style={{ width: `${Math.min(100, (c.family.progress / c.family.target) * 100)}%` }} /></div>
+            <p className="mt-0.5 text-xs opacity-90">{Math.min(c.family.progress, c.family.target).toLocaleString()} of {c.family.target.toLocaleString()} ⭐ together</p>
+          </div>
+        )}
 
         {c.note && <p className="mx-auto mt-3 max-w-sm rounded-2xl bg-white/20 px-3 py-2 text-sm font-semibold">{c.note}</p>}
 

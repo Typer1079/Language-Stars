@@ -2,6 +2,26 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.11.0 — 2026-11-29
+Gamification phase 3. **Database update 021** (family goals).
+- **Star map** (`src/lib/starmap.ts`, `StarMap.tsx`): per subject, a constellation per 10 levels (The
+  Seedling, The Kite, The Owl …), one star per level: passed levels shine, the current level glows by the
+  share of its words learned. New 🌌 Star map tab in the collection.
+- **Grow-up stickers** (`src/lib/growups.ts`): new "Grow-ups" pack (8 stickers). Each remembers the
+  subject and best level when bought (`evo` on the placed sticker) and takes its next form after 1, 3 and
+  6 new levels; checked at the end of each round, shown in the celebration.
+- **Wall scenes** (`src/lib/scenes.ts`): Polka dots, Meadow (any legendary), Beach (a full set), Outer
+  space (1,000 stars), Night city (2 sets), Castle (a Gold badge), Around the world (10 stamps). Chosen
+  on the sticker wall and saved in `rewards.scene`; also used on the phone sticker board. 🖨️ Print
+  prints just the wall (print styles in `index.css`).
+- **Family goal**: `family_goals` table and `family_goal()` / `set_family_goal()` (parents only; linked
+  learner devices can see it). Progress = family lifetime stars since the goal was set. Card on the
+  learner list (set / change / new goal), read-only on linked devices, and in the round celebration.
+  Hidden before update 021.
+- **Gifts**: on the parent's screen, the sticker album can give a sticker to another learner in the
+  family (legendary stickers can't be given; grow-ups start again with their new owner).
+- Help: "Star map, grow-ups, scenes and family".
+
 ## 1.10.0 — 2026-11-29
 Gamification phase 2. **Database update 020** (adds `learners.rewards`).
 - **Quests** (`src/lib/goals.ts`): three daily quests picked from five (words on your own, 2 rounds,

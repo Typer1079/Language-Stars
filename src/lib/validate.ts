@@ -49,6 +49,8 @@ export function cleanStickers(v: unknown): PlacedSticker[] {
       if (s.growCount !== undefined) out.growCount = int(s.growCount, 0, 60, 0)
       if (s.spent !== undefined) out.spent = int(s.spent, 1, 1_000_000_000, 1)
       if (typeof s.item === 'string' && /^[a-z0-9-]{1,60}$/.test(s.item)) out.item = s.item
+      const evo = s.evo as { subject?: unknown; start?: unknown } | undefined
+      if (evo && typeof evo === 'object' && isSubjectId(evo.subject)) out.evo = { subject: evo.subject, start: int(evo.start, 1, 100, 1) }
       return out
     })
 }
@@ -65,6 +67,7 @@ export function cleanRewards(v: unknown): Rewards {
   if (r.shields !== undefined) out.shields = int(r.shields, 0, 2, 0)
   if (typeof r.streakDay === 'string' && DAY.test(r.streakDay)) out.streakDay = r.streakDay
   if (typeof r.shieldDay === 'string' && DAY.test(r.shieldDay)) out.shieldDay = r.shieldDay
+  if (typeof r.scene === 'string' && /^[a-z]{1,20}$/.test(r.scene)) out.scene = r.scene
   return out
 }
 

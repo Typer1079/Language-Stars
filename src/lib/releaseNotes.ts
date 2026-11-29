@@ -12,6 +12,18 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.11.0',
+    date: '2026-11-29',
+    title: 'Fill your sky!',
+    items: [
+      '🌌 Star map: every 10 levels make a constellation and every level is a star that lights up as you learn. Find it in the new Star map tab.',
+      '🐣 Grow-up stickers: a new shop pack of stickers that change form as you level up (egg → chick → bird → eagle, seed → sprout → plant → tree, and more).',
+      '🏖️ Wall scenes: unlock backgrounds for your sticker wall (Meadow, Beach, Outer space, Night city, Castle, Around the world) by collecting, and 🖨️ print your wall as a poster.',
+      '👨‍👩‍👧 Family goal: parents pick a reward and how many stars it takes; every star anyone in the family earns counts toward it.',
+      '🎁 On the parent\'s screen, give a sticker to a brother or sister from the sticker album.',
+    ],
+  },
+  {
     version: '1.10.0',
     date: '2026-11-29',
     title: 'Quests, badges and streaks',

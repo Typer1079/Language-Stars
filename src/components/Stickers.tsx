@@ -3,6 +3,7 @@ import { bringStickerForward, buySticker, growCost, growSticker, makeCatalog, MA
 import { FOR_YOU, loadPackChoice, savePackChoice, STICKER_PACKS } from '../lib/stickerPacks'
 import { playChime } from '../lib/sfx'
 import { ownedIds, RARITY, rarityOf, rarityOfPlaced } from '../lib/album'
+import { SCENES, sceneOf, type Scene } from '../lib/scenes'
 import type { ConfettiPiece } from '../lib/confetti'
 import type { Learner, PlacedSticker } from '../lib/types'
 
@@ -20,15 +21,15 @@ export function StickerCanvas({ stickers, onMove }: { stickers: PlacedSticker[];
 }
 
 /** Phones and tablets: a sticker board below the practice card. Scroll down to see it and drag stickers around inside it. */
-export function StickerBoard({ name, stickers, onMove, onShop }: { name: string; stickers: PlacedSticker[]; onMove: MoveFn; onShop: () => void }) {
+export function StickerBoard({ name, stickers, onMove, onShop, scene = SCENES[0] }: { name: string; stickers: PlacedSticker[]; onMove: MoveFn; onShop: () => void; scene?: Scene }) {
   return (
     <section id="sticker-board" className="relative z-20 mx-auto w-full max-w-4xl px-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6" aria-label={`${name}'s sticker board`}>
       <div className="mb-2 flex items-center justify-between">
         <h2 className="font-kids text-lg font-bold text-indigo-900">🖼️ {name}'s sticker board</h2>
         <button type="button" onClick={onShop} className="pill pill-fuchsia">🏪 Shop</button>
       </div>
-      <div className="relative h-[75vh] min-h-[420px] overflow-hidden rounded-3xl border-4 border-dashed border-fuchsia-200 bg-white/70 shadow-inner"
-        style={{ backgroundImage: 'radial-gradient(rgb(217 70 239 / 0.12) 1.5px, transparent 1.5px)', backgroundSize: '22px 22px' }}>
+      <div className="relative h-[75vh] min-h-[420px] overflow-hidden rounded-3xl border-4 border-dashed border-fuchsia-200 shadow-inner" style={scene.style}>
+        <SceneDecor scene={scene} />
         {stickers.length === 0 && (
           <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm font-semibold text-slate-500">Earn stars and visit the shop — your stickers will live here!</p>
         )}
@@ -126,8 +127,11 @@ export function StickerWall({ learner, onChange, onClose }: {
     apply(next)
   }
 
+  const scene = sceneOf(l)
+  const [scenesOpen, setScenesOpen] = useState(false)
+
   return (
-    <div className="fixed inset-0 z-[60] flex flex-col bg-gradient-to-br from-fuchsia-50 via-white to-indigo-50" role="dialog" aria-modal="true" aria-labelledby="wall-title">
+    <div className="print-wall-root fixed inset-0 z-[60] flex flex-col bg-gradient-to-br from-fuchsia-50 via-white to-indigo-50" role="dialog" aria-modal="true" aria-labelledby="wall-title">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-fuchsia-100 bg-white/90 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3">
         <div>
           <h2 id="wall-title" className="font-kids text-xl font-bold text-indigo-900">🖼️ {l.display_name}'s stickers</h2>
@@ -141,12 +145,35 @@ export function StickerWall({ learner, onChange, onClose }: {
           </label>
           <button type="button" className="pill pill-slate" onClick={() => setZoom(null)} disabled={zoom === null}>Fit</button>
           <button type="button" className="pill pill-fuchsia" onClick={tidy} disabled={l.stickers.length === 0}>🧹 Tidy up</button>
+          <button type="button" className="pill pill-indigo" aria-expanded={scenesOpen} onClick={() => setScenesOpen((o) => !o)}>{scene.icon} Scene</button>
+          <button type="button" className="pill pill-slate" onClick={() => window.print()} title="Print the wall as a poster">🖨️ Print</button>
           <button type="button" className="btn-primary btn-sm" onClick={onClose}>Done</button>
         </div>
       </div>
+      {scenesOpen && (
+        <div className="no-print border-b border-indigo-100 bg-white/95 px-4 py-2" role="group" aria-label="Choose a scene">
+          <ul className="flex gap-2 overflow-x-auto pb-1">
+            {SCENES.map((s) => {
+              const open = s.unlocked(l)
+              const on = s.id === scene.id
+              return (
+                <li key={s.id} className="shrink-0">
+                  <button type="button" disabled={!open} aria-pressed={on} title={open ? s.name : `Locked: ${s.how}`}
+                    onClick={() => apply({ ...l, rewards: { ...l.rewards, scene: s.id } })}
+                    className={`flex w-28 flex-col items-center rounded-2xl border-2 p-1.5 text-center ${on ? 'border-indigo-500 ring-2 ring-indigo-200' : 'border-slate-200'} ${open ? '' : 'opacity-60'}`}>
+                    <span className="block h-12 w-full rounded-xl" style={s.style} aria-hidden="true" />
+                    <span className="mt-1 text-[11px] font-bold text-slate-800">{open ? '' : '🔒 '}{s.icon} {s.name}</span>
+                    {!open && <span className="text-[10px] leading-tight text-slate-500">{s.how}</span>}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
 
-      <div ref={board} className="relative min-h-0 flex-1 overflow-hidden"
-        style={{ backgroundImage: 'radial-gradient(rgb(217 70 239 / 0.12) 1.5px, transparent 1.5px)', backgroundSize: '22px 22px' }}>
+      <div ref={board} className="print-wall relative min-h-0 flex-1 overflow-hidden" style={scene.style}>
+        <SceneDecor scene={scene} />
         {l.stickers.length === 0 && (
           <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm font-semibold text-slate-500">No stickers yet. Earn stars while practicing and buy some in the shop!</p>
         )}
@@ -156,7 +183,7 @@ export function StickerWall({ learner, onChange, onClose }: {
       </div>
 
       {l.stickers.length > 0 && (
-        <div className="border-t border-fuchsia-100 bg-white/90 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+        <div className="no-print border-t border-fuchsia-100 bg-white/90 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
           <p className="mb-1 text-[11px] font-semibold text-slate-500">Can’t find one? Tap it to bring it to the middle:</p>
           <ul className="flex gap-1.5 overflow-x-auto pb-1" aria-label="All stickers">
             {l.stickers.map((st) => (
@@ -299,6 +326,17 @@ export function Confetti({ pieces }: { pieces: ConfettiPiece[] }) {
       {pieces.map((p) => (
         <div key={p.key} className="animate-confetti absolute -top-6 rounded-sm"
           style={{ left: `${p.left}vw`, width: p.w, height: p.h, backgroundColor: p.color, animationDuration: `${p.dur}s` }} />
+      ))}
+    </div>
+  )
+}
+
+/** Big faded pictures behind the stickers for the chosen scene. */
+function SceneDecor({ scene }: { scene: Scene }) {
+  return (
+    <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+      {scene.decor.map((d, i) => (
+        <span key={i} className="absolute select-none opacity-60" style={{ left: `${d.x}%`, top: `${d.y}%`, fontSize: `${d.size}px` }}>{d.emoji}</span>
       ))}
     </div>
   )

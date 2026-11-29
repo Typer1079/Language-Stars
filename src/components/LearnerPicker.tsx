@@ -5,6 +5,8 @@ import { FaceIdOffer } from './FaceId'
 import { ProgressView } from './Progress'
 import { StickerWall } from './Stickers'
 import { Album, type AlbumTab } from './Album'
+import { FamilyGoal } from './FamilyGoal'
+import { giftSticker } from '../lib/album'
 import { ownedIds, passportStamps, SETS } from '../lib/album'
 import { savedStreak } from '../lib/goals'
 import { AVATAR_GROUPS, SKIN_TONES, avatarFor, toneOf, withTone } from '../lib/avatars'
@@ -68,7 +70,10 @@ export default function LearnerPicker(p: Props) {
         </div>
       </div>
 
-      <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="mt-6">
+        <FamilyGoal refreshKey={p.learners.reduce((n, l) => n + l.lifetime_stars, 0)} />
+      </div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {p.learners.map((l) => (
           <LearnerCard key={l.id} learner={l} onMode={(m) => p.onQuickChange({ ...l, mode: m })} onPlay={() => p.onPick(l)} onProgress={() => setViewing(l)} onStickers={() => setWall(l)} onAlbum={(tab) => setAlbum({ id: l.id, tab })} onEdit={() => { setPanel('none'); setEditing(l) }} />
         ))}
@@ -98,7 +103,18 @@ export default function LearnerPicker(p: Props) {
 
       {help && <HelpGuide onClose={() => setHelp(false)} />}
       {viewing && <ProgressView learner={viewing} parentView onClose={() => setViewing(null)} />}
-      {albumLearner && album && <Album learner={albumLearner} start={album.tab} onChange={p.onQuickChange} onClose={() => setAlbum(null)} />}
+      {albumLearner && album && (
+        <Album learner={albumLearner} start={album.tab} onChange={p.onQuickChange} onClose={() => setAlbum(null)}
+          family={p.learners.filter((x) => x.id !== albumLearner.id)}
+          onGift={(toId, stickerId) => {
+            const to = p.learners.find((x) => x.id === toId)
+            const r = to && giftSticker(albumLearner, to, stickerId)
+            if (!r) return false
+            p.onQuickChange(r.from)
+            p.onQuickChange(r.to)
+            return true
+          }} />
+      )}
       {wall && <StickerWall learner={wall} onChange={(next) => { void p.onUpdate(next).catch(() => {}) }} onClose={() => setWall(null)} />}
       {editing && <EditReader key={editing.id} verified={p.verified} learner={editing} onCancel={() => setEditing(null)} onSave={async (l) => { await p.onUpdate(l); setEditing(null) }} />}
       {panel === 'add' && <AddLearner verified={p.verified} onUnlockKids={p.onUnlockKids} onCancel={() => setPanel('none')} onCreate={async (d) => { await p.onCreate(d); setPanel('none') }} />}

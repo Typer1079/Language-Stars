@@ -1,3 +1,4 @@
+import { FamilyGoal } from './FamilyGoal'
 import { useState } from 'react'
 import { signInWithFaceId, wasCancelled, faceIdMessage, faceIdSupported } from '../lib/faceid'
 import { supabase } from '../lib/supabase'
@@ -66,7 +67,8 @@ export function DeviceHome({ learner, onPlay, onUnlink }: { learner: Learner; on
       <h1 className="mt-4 font-kids text-3xl font-bold">Hi {learner.display_name}!</h1>
       <p className="mt-1 text-sm text-slate-600">Level {level} • {stageName(level, learner.mode)} • {learner.lifetime_stars.toLocaleString()} ⭐</p>
       <button type="button" className="mt-6 w-full rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-4 font-kids text-2xl font-bold text-white shadow-lg active:scale-95" onClick={onPlay}>▶ Play</button>
-      <p className="mt-6 text-xs text-slate-500">This device is linked to {learner.display_name}. Your parent manages your profile.</p>
+      <div className="mt-6 w-full text-left"><FamilyGoal readOnly /></div>
+      <p className="mt-2 text-xs text-slate-500">This device is linked to {learner.display_name}. Your parent manages your profile.</p>
       {!confirm ? (
         <button type="button" className="link mt-2 text-xs" onClick={() => setConfirm(true)}>Unlink this device</button>
       ) : (

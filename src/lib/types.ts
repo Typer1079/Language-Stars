@@ -21,6 +21,8 @@ export interface PlacedSticker {
   spent?: number
   /** Which album sticker this is ("treats-cupcake-cutie", "legend-stars-100"); older stickers have none. */
   item?: string
+  /** Grow-up stickers: the subject they grow with and its best level when bought. */
+  evo?: { subject: Mode; start: number }
 }
 
 /** A learner profile, stored in the `learners` table. */
@@ -37,6 +39,8 @@ export interface Rewards {
   shielded?: string[]
   /** Day the last shield was earned (one per 7 days in a row). */
   shieldDay?: string
+  /** Sticker wall scene. */
+  scene?: string
 }
 
 export interface Learner {
