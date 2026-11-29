@@ -41,6 +41,8 @@ export interface Rewards {
   shieldDay?: string
   /** Sticker wall scene. */
   scene?: string
+  /** Saved sticker wall view: zoom, and the wall's size (px) when saved, so practice shows it the same way. */
+  wall?: { zoom: number; w: number; h: number }
 }
 
 export interface Learner {

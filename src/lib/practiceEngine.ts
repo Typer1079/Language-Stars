@@ -95,6 +95,9 @@ export class PracticeEngine {
   private cleanMicTried = false
   private noisyMisses: number[] = []
   private seenResults = 0
+  /** Times a voice was detected in a language session, and whether that language ever returned words. */
+  private silentSpeech = 0
+  private langResults = false
   /** Everything heard for this item so far, across microphone sessions (iPhone restarts the mic after each pause). */
   private heardSoFar = ''
   private appendedIdx = -1
@@ -660,10 +663,17 @@ export class PracticeEngine {
     r.onaudiostart = () => this.hooks.log('MIC_AUDIO')
     r.onnomatch = () => this.hooks.log('MIC_NOMATCH')
     r.onspeechstart = () => {
+      // Voice heard but this language never returns any words (some browsers just stay silent for a
+      // language they can't do): after 3 tries, switch to listening in English.
+      if (this.lang && this.listening && !this.coachSpeaking && r.lang !== 'en-US') {
+        this.silentSpeech += 1
+        if (this.silentSpeech >= 3 && !this.langResults) this.languageUnavailable(r, 'no words came back')
+      }
       if (this.listening && !this.coachSpeaking) this.hooks.mic('listening', 'Hearing voice...')
     }
     r.onresult = (event) => {
       this.seenResults = event.results.length
+      this.langResults = true
       if (!this.listening || this.coachSpeaking || this.solved || this.paused || !this.item) return
       if (Date.now() - this.lastCoachEnd < 450) return // the coach's own voice echoing
       // Only speech from this word's turn (the microphone stays on between words).
@@ -724,11 +734,9 @@ export class PracticeEngine {
     r.onerror = (e) => {
       // The microphone works but this language doesn't (Safari can't listen in Tagalog or Farsi):
       // listen in English and compare how it sounds, instead of calling the microphone blocked.
-      if (e.error === 'service-not-allowed' && this.lang && r.lang !== 'en-US' && !UNSUPPORTED_SPEECH.has(r.lang)) {
-        UNSUPPORTED_SPEECH.add(r.lang)
-        this.hooks.log('MIC_LANG', `${r.lang} not available here, listening in English`)
-        this.hooks.feedback(`Say "${this.item?.spanish?.en ?? ''}" in ${this.lang.name}!`,
-          `This browser can’t listen in ${this.lang.name}, so Iris listens in English. Say it slowly and clearly.`, 'listening')
+      // Chrome says "language-not-supported"; Safari says "service-not-allowed".
+      if ((e.error === 'service-not-allowed' || e.error === 'language-not-supported') && this.lang && r.lang !== 'en-US' && !UNSUPPORTED_SPEECH.has(r.lang)) {
+        this.languageUnavailable(r, e.error)
         return // onend starts listening again in English
       }
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
@@ -760,6 +768,16 @@ export class PracticeEngine {
     }
     this.recognition = r
     return r
+  }
+
+  /** This browser can't listen in the language: listen in English (and compare by sound) from now on. */
+  private languageUnavailable(r: RecognitionLike, why: string) {
+    if (!this.lang || UNSUPPORTED_SPEECH.has(r.lang)) return
+    UNSUPPORTED_SPEECH.add(r.lang)
+    this.hooks.log('MIC_LANG', `${r.lang} not available here (${why}), listening in English`)
+    this.hooks.feedback(`Say "${this.item?.spanish?.en ?? ''}" in ${this.lang.name}!`,
+      `This browser can’t listen in ${this.lang.name}, so Iris listens in English. Say it slowly and clearly.`, 'listening')
+    try { r.stop() } catch { /* already stopped */ } // onend starts it again in English
   }
 
   /** Starts the microphone if it isn't already running. Safe to call any number of times. */

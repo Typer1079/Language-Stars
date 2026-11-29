@@ -277,11 +277,12 @@ window.__aborts = 0;
 window.__recs = 0;
 class FakeRec { constructor(){ this.lang='en-US'; window.__rec=this; window.__recs++; this.running=false; this.results=[] }
   start(){ if(this.running) throw new DOMException('already started', 'InvalidStateError'); this.running=true; this.results=[];
-    if ((window.__noLangs||[]).includes(this.lang)) { setTimeout(()=>{ this.running=false; this.onerror&&this.onerror({error:'service-not-allowed'}); this.onend&&this.onend() },10); return }
+    if ((window.__noLangs||[]).includes(this.lang)) { setTimeout(()=>{ this.running=false; this.onerror&&this.onerror({error: window.__noLangsError || 'service-not-allowed'}); this.onend&&this.onend() },10); return }
     setTimeout(()=>this.onstart&&this.onstart(),10) }
   stop(){ if(!this.running) return; this.running=false; setTimeout(()=>this.onend&&this.onend(),10) }
   abort(){ window.__aborts++; this.stop() } }
 window.SpeechRecognition = FakeRec;
+window.__speechStart = () => { const r = window.__rec; if (r && r.running && r.onspeechstart) { r.onspeechstart(); return true } return false };
 window.__say = (t) => { const r = window.__rec; if (!(r && r.running && r.onresult)) return false; const res = [{ transcript: t }]; res.isFinal = true; r.results.push(res); r.onresult({ resultIndex: r.results.length - 1, results: r.results }); return true };
 `
 

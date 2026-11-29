@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { bringStickerForward, buySticker, growCost, growSticker, makeCatalog, MAX_GROW, MAX_STICKER_PX, moveSticker, sellSticker, sellValue, stickerScale, tidyStickers, type CatalogItem } from '../lib/stickers'
+import { bringStickerForward, buySticker, growCost, growSticker, makeCatalog, MAX_GROW, MAX_STICKER_PX, moveSticker, sellSticker, sellValue, layoutSize, stickerLevel, stickerScale, tidyStickers, type CatalogItem } from '../lib/stickers'
+import { GROW_STEPS, growStage, levelsToNextStage } from '../lib/growups'
+import { subject } from '../lib/subjects'
 import { FOR_YOU, loadPackChoice, savePackChoice, STICKER_PACKS } from '../lib/stickerPacks'
 import { playChime } from '../lib/sfx'
 import { ownedIds, RARITY, rarityOf, rarityOfPlaced } from '../lib/album'
@@ -8,43 +10,70 @@ import type { ConfettiPiece } from '../lib/confetti'
 import type { Learner, PlacedSticker } from '../lib/types'
 
 type MoveFn = (id: string, x: number, y: number) => void
+type WallLayout = NonNullable<Learner['rewards']>['wall']
+
+/** Width of an element, kept up to date. */
+function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
+  const ref = useRef<T>(null)
+  const [w, setW] = useState(0)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = () => setW(el.clientWidth)
+    measure()
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
+    ro?.observe(el)
+    window.addEventListener('resize', measure)
+    return () => { ro?.disconnect(); window.removeEventListener('resize', measure) }
+  }, [])
+  return [ref, w]
+}
 
 /** Large screens: stickers sit behind the words, choices and buttons (never over them) and can be dragged around the open space. */
-export function StickerCanvas({ stickers, onMove }: { stickers: PlacedSticker[]; onMove: MoveFn }) {
+export function StickerCanvas({ stickers, onMove, layout }: { stickers: PlacedSticker[]; onMove: MoveFn; layout?: WallLayout }) {
+  const [ref, width] = useWidth<HTMLDivElement>()
+  const size = layoutSize(layout, width) ?? 1
   return (
-    <div className="pointer-events-none fixed inset-0 z-[5] overflow-hidden" aria-label="Your stickers">
+    <div ref={ref} className="pointer-events-none fixed inset-0 z-[5] overflow-hidden" aria-label="Your stickers">
       {stickers.map((st) => (
-        <DraggableSticker key={st.id} st={st} onMove={onMove} size={1} />
+        <DraggableSticker key={st.id} st={st} onMove={onMove} size={size} />
       ))}
     </div>
   )
 }
 
 /** Phones and tablets: a sticker board below the practice card. Scroll down to see it and drag stickers around inside it. */
-export function StickerBoard({ name, stickers, onMove, onShop, scene = SCENES[0] }: { name: string; stickers: PlacedSticker[]; onMove: MoveFn; onShop: () => void; scene?: Scene }) {
+export function StickerBoard({ name, stickers, onMove, onShop, scene = SCENES[0], layout }: { name: string; stickers: PlacedSticker[]; onMove: MoveFn; onShop: () => void; scene?: Scene; layout?: WallLayout }) {
+  const [ref, width] = useWidth<HTMLDivElement>()
+  const size = layoutSize(layout, width) ?? 0.8
+  // With a saved wall view, the board has the wall's shape, so everything sits where it was saved.
+  const ratio = layout ? Math.max(0.45, Math.min(2.5, layout.w / layout.h)) : null
   return (
     <section id="sticker-board" className="relative z-20 mx-auto w-full max-w-4xl px-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6" aria-label={`${name}'s sticker board`}>
       <div className="mb-2 flex items-center justify-between">
         <h2 className="font-kids text-lg font-bold text-indigo-900">🖼️ {name}'s sticker board</h2>
         <button type="button" onClick={onShop} className="pill pill-fuchsia">🏪 Shop</button>
       </div>
-      <div className="relative h-[75vh] min-h-[420px] overflow-hidden rounded-3xl border-4 border-dashed border-fuchsia-200 shadow-inner" style={scene.style}>
+      <div ref={ref} className={`relative overflow-hidden rounded-3xl border-4 border-dashed border-fuchsia-200 shadow-inner ${ratio ? '' : 'h-[75vh] min-h-[420px]'}`}
+        style={{ ...scene.style, ...(ratio ? { aspectRatio: String(ratio) } : {}) }} data-testid="sticker-board">
         <SceneDecor scene={scene} />
         {stickers.length === 0 && (
           <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm font-semibold text-slate-500">Earn stars and visit the shop — your stickers will live here!</p>
         )}
         {stickers.map((st) => (
-          <DraggableSticker key={st.id} st={st} onMove={onMove} size={0.8} />
+          <DraggableSticker key={st.id} st={st} onMove={onMove} size={size} />
         ))}
       </div>
-      <p className="mt-2 text-center text-xs font-semibold text-slate-500">Drag stickers to move them.</p>
+      <p className="mt-2 text-center text-xs font-semibold text-slate-500">Drag stickers to move them.{layout ? ' Arranged the way you saved it on your sticker wall.' : ''}</p>
     </section>
   )
 }
 
-function DraggableSticker({ st, onMove, size }: { st: PlacedSticker; onMove: MoveFn; size: number }) {
+function DraggableSticker({ st, onMove, size, badge, selected, onSelect }: {
+  st: PlacedSticker; onMove: MoveFn; size: number; badge?: string | null; selected?: boolean; onSelect?: () => void
+}) {
   const el = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ dx: number; dy: number; x: number; y: number } | null>(null)
+  const drag = useRef<{ dx: number; dy: number; x: number; y: number; moved: boolean } | null>(null)
 
   // Positions are a percentage of whatever the sticker sits in (the screen, or the board).
   const toPct = (clientX: number, clientY: number) => {
@@ -58,12 +87,12 @@ function DraggableSticker({ st, onMove, size }: { st: PlacedSticker; onMove: Mov
   return (
     <div
       ref={el}
-      className="placed-sticker"
-      title={`${st.label} • drag to move`}
+      className={`placed-sticker ${selected ? 'rounded-xl outline-4 outline-offset-2 outline-fuchsia-500 outline-dashed' : ''}`}
+      title={`${st.label} • Level ${stickerLevel(st)} • drag to move`}
       style={{ left: `${st.x}%`, top: `${st.y}%`, fontSize: `${Math.min(MAX_STICKER_PX, Math.round(42 * stickerScale(st) * size))}px`, transform: `rotate(${st.rot}deg)`, filter: RARITY[rarityOfPlaced(st)].glow || undefined }}
       onPointerDown={(e) => {
         const r = e.currentTarget.getBoundingClientRect()
-        drag.current = { dx: e.clientX - r.left, dy: e.clientY - r.top, x: st.x, y: st.y }
+        drag.current = { dx: e.clientX - r.left, dy: e.clientY - r.top, x: st.x, y: st.y, moved: false }
         e.currentTarget.setPointerCapture(e.pointerId)
       }}
       onPointerMove={(e) => {
@@ -71,6 +100,7 @@ function DraggableSticker({ st, onMove, size }: { st: PlacedSticker; onMove: Mov
         const { x, y } = toPct(e.clientX, e.clientY)
         drag.current.x = x
         drag.current.y = y
+        drag.current.moved = true
         el.current.style.left = `${x}%`
         el.current.style.top = `${y}%`
       }}
@@ -78,17 +108,23 @@ function DraggableSticker({ st, onMove, size }: { st: PlacedSticker; onMove: Mov
         const d = drag.current
         drag.current = null
         if (d && (d.x !== st.x || d.y !== st.y)) onMove(st.id, d.x, d.y)
+        else onSelect?.()
       }}
       onPointerCancel={() => { drag.current = null }}
     >
       {st.emoji}
+      {badge && (
+        <span className="pointer-events-none absolute -top-1 -right-1 rounded-full bg-fuchsia-600 px-1.5 py-px font-sans font-black text-white shadow ring-2 ring-white"
+          style={{ fontSize: '10px', lineHeight: '14px', transform: `rotate(${-st.rot}deg)` }} aria-hidden="true">{badge}</span>
+      )}
     </div>
   )
 }
 
 /**
- * A learner's sticker wall, outside practice (no microphone): every sticker on one screen, with a
- * zoom so giant ones fit, a list to find any sticker, and "Tidy up" to bring everything back into view.
+ * A learner's sticker wall (no microphone): every sticker on one screen, with a zoom so giant ones
+ * fit, each sticker's level, a list to find, grow or move any sticker, the shop, and "Save view" so
+ * practice shows the stickers the same way.
  */
 export function StickerWall({ learner, onChange, onClose }: {
   learner: Learner
@@ -98,7 +134,13 @@ export function StickerWall({ learner, onChange, onClose }: {
   const [l, setL] = useState(learner)
   const board = useRef<HTMLDivElement>(null)
   const [fit, setFit] = useState(1)
-  const [zoom, setZoom] = useState<number | null>(null) // null = fit automatically
+  const saved = learner.rewards?.wall
+  const [zoom, setZoom] = useState<number | null>(saved?.zoom ?? null) // null = fit automatically
+  const [dirty, setDirty] = useState(false)
+  const [note, setNote] = useState('')
+  const [levels, setLevels] = useState(true)
+  const [picked, setPicked] = useState<string | null>(null)
+  const [shopOpen, setShopOpen] = useState(false)
   const biggest = Math.max(1, ...l.stickers.map((st) => stickerScale(st)))
 
   // "Fit": the biggest sticker takes at most about half the board's height.
@@ -111,44 +153,67 @@ export function StickerWall({ learner, onChange, onClose }: {
     window.addEventListener('resize', measure)
     return () => window.removeEventListener('resize', measure)
   }, [biggest])
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
 
   const size = zoom ?? fit
   const apply = (next: Learner) => { setL(next); onChange(next) }
+  const changeView = (z: number | null) => { setZoom(z); setDirty(true); setNote('') }
   // Lay everything out side by side at the current zoom, zooming out if they don't all fit.
   const tidy = () => {
     const el = board.current
     const { zoom: z, ...next } = tidyStickers(l, { width: el?.clientWidth ?? 1000, height: el?.clientHeight ?? 700, px: 42 * size })
-    if (z < 1) setZoom(size * z)
+    changeView(z < 1 ? size * z : size)
     apply(next)
   }
+  // Keep this view: practice draws the stickers at this size on a board of this shape.
+  const saveView = (cur: Learner = l) => {
+    const el = board.current
+    const wall = { zoom: +size.toFixed(3), w: Math.round(el?.clientWidth ?? 1000), h: Math.round(el?.clientHeight ?? 700) }
+    apply({ ...cur, rewards: { ...cur.rewards, wall } })
+    setDirty(false)
+    setNote('Saved ✓ Practice shows your stickers this way.')
+  }
+  const done = () => {
+    if (dirty) saveView()
+    onClose()
+  }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !shopOpen) onClose() }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose, shopOpen])
 
   const scene = sceneOf(l)
   const [scenesOpen, setScenesOpen] = useState(false)
+  const sel = l.stickers.find((st) => st.id === picked) ?? null
 
   return (
     <div className="print-wall-root fixed inset-0 z-[60] flex flex-col bg-gradient-to-br from-fuchsia-50 via-white to-indigo-50" role="dialog" aria-modal="true" aria-labelledby="wall-title">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-fuchsia-100 bg-white/90 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3">
         <div>
           <h2 id="wall-title" className="font-kids text-xl font-bold text-indigo-900">🖼️ {l.display_name}'s stickers</h2>
-          <p className="text-xs text-slate-500">{l.stickers.length} sticker{l.stickers.length === 1 ? '' : 's'} · drag to move them · changes save by themselves</p>
+          <p className="text-xs text-slate-500">{l.stickers.length} sticker{l.stickers.length === 1 ? '' : 's'} · {l.spendable_stars} ⭐ to spend · drag to move, tap one to grow it</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-2 text-xs font-bold text-slate-600">
             🔍 Zoom
             <input type="range" min={0.1} max={1} step={0.05} value={size} aria-label="Sticker zoom"
-              onChange={(e) => setZoom(Number(e.target.value))} className="w-28 accent-fuchsia-600" />
+              onChange={(e) => changeView(Number(e.target.value))} className="w-28 accent-fuchsia-600" />
           </label>
-          <button type="button" className="pill pill-slate" onClick={() => setZoom(null)} disabled={zoom === null}>Fit</button>
+          <button type="button" className="pill pill-slate" onClick={() => changeView(null)} disabled={zoom === null}>Fit</button>
           <button type="button" className="pill pill-fuchsia" onClick={tidy} disabled={l.stickers.length === 0}>🧹 Tidy up</button>
+          <button type="button" className={`pill ${dirty ? 'pill-indigo ring-2 ring-indigo-300' : 'pill-slate'}`} onClick={() => saveView()}
+            title="Practice will show your stickers at this size and in these spots">💾 Save view</button>
+          <button type="button" className="pill pill-slate" aria-pressed={levels} onClick={() => setLevels((v) => !v)}>🔢 Levels</button>
           <button type="button" className="pill pill-indigo" aria-expanded={scenesOpen} onClick={() => setScenesOpen((o) => !o)}>{scene.icon} Scene</button>
+          <button type="button" className="pill pill-fuchsia" onClick={() => setShopOpen(true)}>🏪 Shop</button>
           <button type="button" className="pill pill-slate" onClick={() => window.print()} title="Print the wall as a poster">🖨️ Print</button>
-          <button type="button" className="btn-primary btn-sm" onClick={onClose}>Done</button>
+          <button type="button" className="btn-primary btn-sm" onClick={done}>Done</button>
         </div>
+        {(note || dirty) && (
+          <p className={`no-print w-full text-xs font-semibold ${note ? 'text-emerald-700' : 'text-indigo-700'}`} role="status">
+            {note || 'Like this view? Tap 💾 Save view so practice looks the same (Done saves it too).'}
+          </p>
+        )}
       </div>
       {scenesOpen && (
         <div className="no-print border-b border-indigo-100 bg-white/95 px-4 py-2" role="group" aria-label="Choose a scene">
@@ -175,39 +240,76 @@ export function StickerWall({ learner, onChange, onClose }: {
       <div ref={board} className="print-wall relative min-h-0 flex-1 overflow-hidden" style={scene.style}>
         <SceneDecor scene={scene} />
         {l.stickers.length === 0 && (
-          <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm font-semibold text-slate-500">No stickers yet. Earn stars while practicing and buy some in the shop!</p>
+          <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm font-semibold text-slate-500">No stickers yet. Earn stars while practicing and buy some in the 🏪 Shop!</p>
         )}
         {l.stickers.map((st) => (
-          <DraggableSticker key={st.id} st={st} size={size} onMove={(id, x, y) => apply(moveSticker(l, id, x, y))} />
+          <DraggableSticker key={st.id} st={st} size={size} badge={levels ? `Lv ${stickerLevel(st)}` : null} selected={st.id === picked}
+            onSelect={() => setPicked(st.id)} onMove={(id, x, y) => apply(moveSticker(l, id, x, y))} />
         ))}
       </div>
 
       {l.stickers.length > 0 && (
         <div className="no-print border-t border-fuchsia-100 bg-white/90 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-          <p className="mb-1 text-[11px] font-semibold text-slate-500">Can’t find one? Tap it to bring it to the middle:</p>
+          {sel ? <StickerActions learner={l} st={sel} onApply={apply} onClose={() => setPicked(null)} /> : (
+            <p className="mb-1 text-[11px] font-semibold text-slate-500">Tap a sticker to see its level, grow it or find it:</p>
+          )}
           <ul className="flex gap-1.5 overflow-x-auto pb-1" aria-label="All stickers">
             {l.stickers.map((st) => (
               <li key={st.id} className="shrink-0">
-              <button type="button" onClick={() => apply(bringStickerForward(l, st.id))}
-                title={`${st.label} (×${+stickerScale(st).toFixed(2)})`} aria-label={`Bring ${st.label} to the middle`}
-                className="flex shrink-0 items-center gap-1 rounded-xl bg-fuchsia-50 px-2 py-1 text-xs font-bold text-fuchsia-900 ring-1 ring-fuchsia-100 hover:bg-fuchsia-100">
-                <span className="text-xl">{st.emoji}</span>×{+stickerScale(st).toFixed(2)}
-              </button>
+                <button type="button" onClick={() => setPicked(st.id)} aria-pressed={st.id === picked}
+                  title={`${st.label}: Level ${stickerLevel(st)} (×${+stickerScale(st).toFixed(2)})`} aria-label={`${st.label}, level ${stickerLevel(st)}`}
+                  className={`flex shrink-0 items-center gap-1 rounded-xl px-2 py-1 text-xs font-bold ring-1 ${st.id === picked ? 'bg-fuchsia-600 text-white ring-fuchsia-600' : 'bg-fuchsia-50 text-fuchsia-900 ring-fuchsia-100 hover:bg-fuchsia-100'}`}>
+                  <span className="text-xl">{st.emoji}</span>Lv {stickerLevel(st)}
+                </button>
               </li>
             ))}
           </ul>
         </div>
       )}
+      {shopOpen && <StickerShop learner={l} reason="Buy, grow or sell stickers for your wall" onChange={apply} onClose={() => setShopOpen(false)} closeLabel="Back to my wall" />}
     </div>
   )
 }
 
-export function StickerShop({ learner, reason, onChange, onClose, onSignOut }: {
+/** The picked sticker on the wall: its level and size, grow-up stage, and Grow / Bring to the middle. */
+function StickerActions({ learner, st, onApply, onClose }: { learner: Learner; st: PlacedSticker; onApply: (l: Learner) => void; onClose: () => void }) {
+  const lvl = stickerLevel(st)
+  const g = lvl - 1
+  const cost = growCost(g)
+  const maxed = g >= MAX_GROW
+  const can = !maxed && learner.spendable_stars >= cost
+  const stage = st.evo ? growStage(learner, st) : null
+  const toNext = st.evo ? levelsToNextStage(learner, st) : null
+  return (
+    <div className="mb-2 flex flex-wrap items-center gap-2 rounded-2xl bg-fuchsia-50 px-3 py-2 ring-1 ring-fuchsia-100" role="group" aria-label={`${st.label} sticker`}>
+      <span className="text-3xl" aria-hidden="true">{st.emoji}</span>
+      <div className="min-w-0 flex-1 text-xs">
+        <div className="font-kids text-sm font-bold text-fuchsia-900">{st.label} · Level {lvl}{maxed ? ' (biggest!)' : ''}</div>
+        <div className="text-slate-600">
+          Size ×{+stickerScale(st).toFixed(2)}
+          {stage !== null && <> · Grow-up stage {stage + 1} of {GROW_STEPS.length}{toNext !== null ? ` (changes after ${toNext} more ${subject(st.evo!.subject).shortLabel} level${toNext === 1 ? '' : 's'})` : ' (fully grown)'}</>}
+        </div>
+      </div>
+      <button type="button" disabled={!can} onClick={() => { onApply(growSticker(learner, st.id) ?? learner); playChime() }}
+        className={`rounded-xl px-3 py-1.5 text-xs font-bold ${can ? 'bg-purple-600 text-white hover:bg-purple-700' : 'cursor-not-allowed bg-slate-200 text-slate-500'}`}
+        title={maxed ? 'This sticker is as big as it gets' : can ? undefined : `Needs ${cost} ⭐ (you have ${learner.spendable_stars})`}>
+        {maxed ? 'Biggest level' : `⬆️ Grow to Level ${lvl + 1} · ${cost} ⭐`}
+      </button>
+      <button type="button" onClick={() => onApply(bringStickerForward(learner, st.id))} aria-label={`Bring ${st.label} to the middle`}
+        className="rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-fuchsia-900 ring-1 ring-fuchsia-200 hover:bg-fuchsia-100">🎯 Bring to the middle</button>
+      <button type="button" onClick={onClose} className="rounded-lg px-2 text-xs font-bold text-slate-500 hover:bg-white" aria-label="Close sticker details">✕</button>
+    </div>
+  )
+}
+
+export function StickerShop({ learner, reason, onChange, onClose, onSignOut, closeLabel = 'Keep Reading ➡️' }: {
   learner: Learner
   reason: string
   onChange: (l: Learner) => void
   onClose: () => void
-  onSignOut: () => void
+  /** Practice only: switch to another learner. */
+  onSignOut?: () => void
+  closeLabel?: string
 }) {
   // The learner picks a themed pack (remembered on this device); "New Pack" reshuffles within it.
   const [pack, setPack] = useState(() => loadPackChoice(learner.id))
@@ -235,7 +337,7 @@ export function StickerShop({ learner, reason, onChange, onClose, onSignOut }: {
   const owned = ownedIds(learner)
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-labelledby="shop-title"
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-labelledby="shop-title"
       onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border-4 border-fuchsia-200 bg-white/95 p-6 shadow-2xl">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -296,7 +398,7 @@ export function StickerShop({ learner, reason, onChange, onClose, onSignOut }: {
                 <div key={st.id} className="flex items-center gap-1.5 rounded-xl border border-purple-200 bg-purple-50/70 px-2.5 py-1.5 text-xs font-bold">
                   <button type="button" disabled={!can} onClick={() => apply(growSticker(learner, st.id))}
                     className={`flex items-center gap-1 rounded-lg px-2 py-1 transition ${can ? 'bg-purple-600 text-white hover:bg-purple-700' : 'cursor-not-allowed bg-slate-200 text-slate-400'}`}>
-                    <span>{st.emoji}</span><span>{st.label} (×{+stickerScale(st).toFixed(2)})</span><span className="rounded bg-amber-300 px-1.5 text-slate-900">{maxed ? 'Max' : `+${cost}⭐`}</span>
+                    <span>{st.emoji}</span><span>{st.label} · Lv {stickerLevel(st)}</span><span className="rounded bg-amber-300 px-1.5 text-slate-900">{maxed ? 'Max' : `→ Lv ${stickerLevel(st) + 1} · ${cost}⭐`}</span>
                   </button>
                   <button type="button" title={sellValue(st) ? `Sell ${st.label} for ${sellValue(st)} stars` : `Take ${st.label} off your wall (you can put it back from your album)`} onClick={() => apply(sellSticker(learner, st.id))}
                     className="rounded-lg bg-rose-100 px-2 py-1 text-rose-800 transition hover:bg-rose-200">
@@ -309,9 +411,9 @@ export function StickerShop({ learner, reason, onChange, onClose, onSignOut }: {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
-          <button type="button" className="btn-danger" onClick={onSignOut}>🚪 Switch learner</button>
+          {onSignOut ? <button type="button" className="btn-danger" onClick={onSignOut}>🚪 Switch learner</button> : <span />}
           <button type="button" className="btn bg-gradient-to-r from-emerald-500 to-teal-600 font-kids text-base text-white shadow-md hover:from-emerald-600 hover:to-teal-700" onClick={onClose}>
-            Keep Reading ➡️
+            {closeLabel}
           </button>
         </div>
       </div>

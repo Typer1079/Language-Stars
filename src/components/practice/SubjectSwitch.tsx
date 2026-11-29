@@ -38,18 +38,25 @@ export function SubjectSwitch({ learner, subjects, onSwitch, variant, label }: {
     setOpen(false)
     if (m !== learner.mode) onSwitch(m)
   }
-  const tile = (on: boolean, activeClass: string) => tabs
-    ? `flex items-center justify-center gap-1.5 rounded-xl px-2 py-2.5 font-kids text-sm font-bold transition sm:text-base ${on ? activeClass : 'text-slate-600 hover:bg-slate-100'}`
-    : `flex flex-col items-center rounded-xl px-1 py-1.5 text-[11px] font-bold leading-tight transition ${on ? 'bg-white text-slate-900 shadow' : 'text-slate-500 hover:bg-white/60'}`
-  const body = (s: Subject) => tabs ? (
+  // Every choice is a clear button: white with a border when not chosen; the subject's colors and a ✓ when chosen.
+  const tile = (on: boolean, activeClass: string) =>
+    `relative flex min-w-0 items-center justify-center rounded-2xl border-2 font-bold transition active:scale-[0.97] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-300 ${
+      tabs ? 'gap-2 px-2 py-2.5 font-kids text-sm sm:text-base' : 'flex-col gap-0.5 px-1 py-2 text-[12px] leading-tight'
+    } ${on
+      ? `${activeClass} border-white text-white shadow-md ring-2 ring-indigo-300/70`
+      : 'border-slate-200 bg-white text-slate-700 shadow-sm hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow'}`
+  const level = (s: Subject, on: boolean) => (
+    <span className={`rounded-full px-1.5 text-[10px] font-bold ${on ? 'bg-white/30 text-white' : 'bg-slate-100 text-slate-600'}`}>L{levelOf(learner, s.id)}</span>
+  )
+  const check = (on: boolean) => on && (
+    <span className="absolute -top-2 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-white text-[11px] text-emerald-600 shadow ring-1 ring-emerald-200" aria-hidden="true">✓</span>
+  )
+  const body = (s: Subject, on: boolean) => (
     <>
-      <span className="text-lg">{s.icon}</span>{s.shortLabel}
-      <span className={`hidden rounded-full px-1.5 text-[10px] sm:inline ${learner.mode === s.id ? 'bg-white/25' : 'bg-slate-100'}`}>L{levelOf(learner, s.id)}</span>
-    </>
-  ) : (
-    <>
-      <span className="text-base">{s.icon}</span>
-      <span>{s.shortLabel} <span className="font-semibold opacity-70">L{levelOf(learner, s.id)}</span></span>
+      {check(on)}
+      <span className={tabs ? 'text-lg' : 'text-xl'} aria-hidden="true">{s.icon}</span>
+      <span className="truncate">{s.shortLabel}</span>{' '}
+      {level(s, on)}
     </>
   )
 
@@ -57,26 +64,18 @@ export function SubjectSwitch({ learner, subjects, onSwitch, variant, label }: {
     <button type="button" aria-expanded={open} aria-controls={panelId} aria-pressed={onLang}
       aria-label={`Languages: ${current.label}${onLang ? ' (practicing now)' : ''}. Choose a language`}
       onClick={() => setOpen((o) => !o)}
-      className={tabs ? tile(onLang || open, current.activeClass)
-        : `mt-1 flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left transition ${onLang ? 'bg-white shadow ring-2 ring-indigo-200' : 'bg-white/60 hover:bg-white'}`}>
+      className={`${tile(onLang, current.activeClass)} ${open && !onLang ? 'border-indigo-400' : ''}`}>
+      {check(onLang)}
+      <span className={tabs ? 'text-lg' : 'text-xl'} aria-hidden="true">{current.icon}</span>
+      <span className="truncate">{current.shortLabel}</span>{' '}
       {tabs ? (
-        <>
-          <span className="text-lg">{current.icon}</span>{current.shortLabel}
-          <span className={`rounded-full px-1.5 text-[10px] ${onLang ? 'bg-white/25' : 'bg-slate-100'}`}>🌍 {open ? '▴' : '▾'}</span>
-        </>
+        <span className={`rounded-full px-1.5 text-[10px] font-bold ${onLang ? 'bg-white/30 text-white' : 'bg-indigo-600 text-white'}`}>🌍{langs.length > 1 ? ` ${langs.length}` : ''} {open ? '▴' : '▾'}</span>
       ) : (
         <>
-          <span className="text-xl" aria-hidden="true">{current.icon}</span>
-          <span className="min-w-0 shrink-0 text-[12px] font-bold leading-tight text-slate-900">
-            {current.shortLabel} <span className="font-semibold text-slate-500">L{levelOf(learner, current.id)}</span>
-            <span className="block text-[10px] font-semibold text-slate-500">{onLang ? 'Practicing now' : 'Language'}</span>
+          {level(current, onLang)}
+          <span className={`mt-0.5 rounded-full px-1.5 text-[9px] font-bold whitespace-nowrap ${onLang ? 'bg-white/30 text-white' : 'bg-indigo-600 text-white'}`}>
+            🌍 {langs.length > 1 ? `${langs.length} languages` : 'Language'} {open ? '▴' : '▾'}
           </span>
-          {langs.length > 1 && (
-            <span className="min-w-0 flex-1 truncate text-right text-sm tracking-tight" aria-hidden="true" title={langs.map((x) => x.label).join(', ')}>
-              {langs.filter((x) => x.id !== current.id).map((x) => x.icon).join('')}
-            </span>
-          )}
-          <span className="shrink-0 rounded-full bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white">🌍 {langs.length > 1 ? `${langs.length} languages` : 'Language'} {open ? '▴' : '▾'}</span>
         </>
       )}
     </button>
@@ -84,26 +83,17 @@ export function SubjectSwitch({ learner, subjects, onSwitch, variant, label }: {
 
   return (
     <div ref={wrap} className={tabs ? 'w-full max-w-2xl' : 'mt-3'}>
-      {tabs ? (
-        <div role="group" aria-label={label} className="grid grid-cols-3 gap-1.5 rounded-2xl border border-slate-200 bg-white/90 p-1.5 shadow-sm">
-          {others.map((s) => (
-            <button key={s.id} type="button" aria-pressed={learner.mode === s.id} onClick={() => choose(s.id)} className={tile(learner.mode === s.id, s.activeClass)}>{body(s)}</button>
-          ))}
-          {langButton}
-        </div>
-      ) : (
-        <div role="group" aria-label={label} className="rounded-2xl bg-slate-100 p-1">
-          <div className="grid grid-cols-2 gap-1">
-            {others.map((s) => (
-              <button key={s.id} type="button" aria-pressed={learner.mode === s.id} onClick={() => choose(s.id)}
-                className={`flex items-center justify-center gap-1.5 rounded-xl px-2 py-1.5 text-[12px] font-bold transition ${learner.mode === s.id ? 'bg-white text-slate-900 shadow' : 'text-slate-500 hover:bg-white/60'}`}>
-                <span className="text-base">{s.icon}</span>{s.shortLabel} <span className="font-semibold opacity-70">L{levelOf(learner, s.id)}</span>
-              </button>
-            ))}
-          </div>
-          {langButton}
-        </div>
-      )}
+      {!tabs && <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-500">Practice today</div>}
+      <div role="group" aria-label={label}
+        className={tabs ? 'grid grid-cols-3 gap-2 rounded-2xl border border-slate-200 bg-white/90 p-2 shadow-sm' : 'grid grid-cols-3 gap-2'}>
+        {others.map((s) => {
+          const on = learner.mode === s.id
+          return (
+            <button key={s.id} type="button" aria-pressed={on} onClick={() => choose(s.id)} className={tile(on, s.activeClass)}>{body(s, on)}</button>
+          )
+        })}
+        {langButton}
+      </div>
       {open && (
         <div id={panelId} role="group" aria-label="Choose a language"
           className="mt-1.5 rounded-2xl border border-indigo-200 bg-white p-2 shadow-lg">

@@ -2,6 +2,23 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.13.0 — 2026-11-29
+Stickers, subject buttons and Tagalog listening. No database update.
+- **Sticker levels**: `stickerLevel()` = grows + 1. Shown as a badge on each sticker on the wall
+  (🔢 Levels toggles it), on the wall's sticker list and in the shop's grow list ("Lv 3 → Lv 4 · 3⭐").
+- **Sticker wall**: tap a sticker (on the wall or in the list) for its level, size and grow-up stage
+  (levels until the next form), ⬆️ Grow to the next level, 🎯 Bring to the middle. 🏪 Shop opens the
+  Sticker Shop over the wall ("Back to my wall"; no "Switch learner" there).
+- **Save view** (`rewards.wall = { zoom, w, h }`, validated): the wall's zoom and size. Practice draws
+  stickers at the saved zoom scaled to its own width (`layoutSize()`), and the phone sticker board takes
+  the wall's shape, so a tidied wall looks the same in practice. Tidy up / zoom marks the view unsaved;
+  Done saves it.
+- **Subject buttons** (`SubjectSwitch`): Reading, Spelling Bee and the Languages tile are separate
+  bordered buttons (card and practice); the chosen one uses the subject's colors with a ✓.
+- **Fix (Tagalog hears nothing)**: Chrome's `language-not-supported` error is handled like Safari's
+  `service-not-allowed`, and a language that detects a voice 3 times without returning any words also
+  switches to English listening (`MIC_LANG … no words came back` in the log).
+
 ## 1.12.0 — 2026-11-29
 Feedback and email alerts. **Database update 022** (feedback, email alerts).
 - **Feedback** (`Feedback.tsx`, `src/lib/feedback.ts`, `src/lib/dictation.ts`): kind (idea, problem,

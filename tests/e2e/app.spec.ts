@@ -229,7 +229,8 @@ test('stickers can be seen and arranged from the learner card, outside practice'
   await expect(wall).toContainText('3 stickers')
   await wall.getByRole('button', { name: '🧹 Tidy up' }).click()
   await expect.poll(() => (state.learners[0].stickers as { x: number }[]).map((s) => s.x).sort((a, b) => a - b)[0]).toBeLessThan(10)
-  await wall.getByRole('button', { name: 'Bring Unicorn to the middle' }).first().click()
+  await wall.getByRole('button', { name: 'Unicorn, level 1' }).click()
+  await wall.getByRole('button', { name: 'Bring Unicorn to the middle' }).click()
   await expect.poll(() => (state.learners[0].stickers as { id: string; x: number }[]).at(-1)).toMatchObject({ id: 's0', x: 40 })
   await wall.getByRole('button', { name: 'Done' }).click()
   await expect(wall).toBeHidden()
@@ -658,3 +659,70 @@ test('admin: read feedback and set up email alerts', async ({ page }) => {
   await expect(page.getByText(/Test email sent to parent@example.com/)).toBeVisible()
   await expect(page.getByText('Language Stars: test email')).toBeVisible()
 })
+
+test('sticker wall: each sticker shows its level, can be grown, and the shop opens from the wall', async ({ page }) => {
+  const stickers = [0, 4].map((g, i) => ({ id: `s${i}`, emoji: '🦄', label: 'Unicorn', x: 20 + i * 30, y: 30, rot: 0, growCount: g }))
+  const state = await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', stickers, spendable_stars: 9 })] })
+  await signIn(page)
+  await page.getByRole('button', { name: "Ethan's stickers" }).click()
+  const wall = page.getByRole('dialog', { name: /Ethan's stickers/ })
+  await expect(wall.locator('.placed-sticker', { hasText: 'Lv 1' })).toHaveCount(1)
+  await expect(wall.locator('.placed-sticker', { hasText: 'Lv 5' })).toHaveCount(1)
+  await wall.getByRole('button', { name: 'Unicorn, level 1' }).click()
+  await wall.getByRole('button', { name: /Grow to Level 2 · 1 ⭐/ }).click()
+  await expect(wall.getByRole('button', { name: 'Unicorn, level 2' })).toBeVisible()
+  await expect.poll(() => (state.learners[0].stickers as { id: string; growCount: number }[]).find((x) => x.id === 's0')?.growCount).toBe(1)
+  await wall.getByRole('button', { name: '🔢 Levels' }).click()
+  await expect(wall.locator('.placed-sticker', { hasText: 'Lv' })).toHaveCount(0)
+
+  await wall.getByRole('button', { name: '🏪 Shop' }).click()
+  const shop = page.getByRole('dialog', { name: /Sticker Shop/ })
+  await expect(shop).toBeVisible()
+  await expect(shop).toContainText('Lv 2')
+  await expect(shop.getByRole('button', { name: /Switch learner/ })).toHaveCount(0)
+  await shop.getByRole('button', { name: 'Back to my wall' }).click()
+  await expect(shop).toBeHidden()
+  await expect(wall).toBeVisible()
+})
+
+test('sticker wall: the saved view is how practice shows the stickers', async ({ page }) => {
+  const stickers = [{ id: 's0', emoji: '🦄', label: 'Unicorn', x: 50, y: 50, rot: 0, growCount: 0 }]
+  const state = await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', stickers })] })
+  await signIn(page)
+  await page.getByRole('button', { name: "Ethan's stickers" }).click()
+  const wall = page.getByRole('dialog', { name: /Ethan's stickers/ })
+  await wall.getByLabel('Sticker zoom').fill('0.3')
+  await expect(wall.getByText(/Tap 💾 Save view/)).toBeVisible()
+  await wall.getByRole('button', { name: '💾 Save view' }).click()
+  await expect(wall.getByText(/Saved ✓/)).toBeVisible()
+  await expect.poll(() => (state.learners[0].rewards as { wall?: { zoom: number } } | undefined)?.wall?.zoom).toBe(0.3)
+  await wall.getByRole('button', { name: 'Done' }).click()
+  await page.getByRole('button', { name: 'Play as Ethan' }).click()
+  const sticker = page.locator('.placed-sticker').first()
+  await expect(sticker).toBeVisible()
+  const px = await sticker.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+  expect(px).toBeLessThan(20)
+})
+
+for (const how of ['language-not-supported', 'silent'] as const) {
+  test(`Tagalog in a browser that ${how === 'silent' ? 'hears a voice but returns no words' : 'says the language isn’t supported'} switches to English listening`, async ({ page }) => {
+    const state = await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', mode: 'tagalog', lifetime_stars: 20 })] })
+    if (how === 'language-not-supported') {
+      await page.addInitScript(() => { Object.assign(window, { __noLangs: ['fil-PH'], __noLangsError: 'language-not-supported' }) })
+    }
+    await signIn(page)
+    await page.getByRole('button', { name: 'Play as Ethan' }).click()
+    await page.getByRole('button', { name: '👀 Reveal the Tagalog' }).click()
+    const answer = /Tagalog: "(.+?)"/.exec(await page.getByText(/Tagalog: "/).innerText())?.[1] ?? ''
+    if (how === 'silent') {
+      await expect.poll(() => page.evaluate(() => (window as unknown as { __rec?: { lang: string; running: boolean } }).__rec?.running && (window as unknown as { __rec: { lang: string } }).__rec.lang)).toBe('fil-PH')
+      for (let i = 0; i < 3; i++) await page.evaluate(() => (window as unknown as { __speechStart: () => boolean }).__speechStart())
+    }
+    await expect(page.getByText(/can’t listen in Tagalog/)).toBeVisible()
+    await expect.poll(async () => {
+      await page.evaluate((w) => (window as unknown as { __say: (t: string) => boolean }).__say(w), answer)
+      return state.learners[0].lifetime_stars
+    }, { timeout: 15000, intervals: [700] }).toBeGreaterThan(20)
+    expect(await page.evaluate(() => (window as unknown as { __rec: { lang: string } }).__rec.lang)).toBe('en-US')
+  })
+}

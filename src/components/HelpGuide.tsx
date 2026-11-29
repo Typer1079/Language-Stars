@@ -84,12 +84,13 @@ export function HelpGuide({ onClose, start = 'rules', highlight }: { onClose: ()
               <li><b>Star map:</b> every 10 levels make a constellation, one star per level. A star glows brighter as you learn its words and shines once you pass the level. Fill your sky!</li>
               <li><b>Grow-ups</b> (in the shop): they change form as you level up in the subject you bought them in: after 1, 3 and 6 new levels (🥚 → 🐣 → 🐥 → 🦅).</li>
               <li><b>Scenes:</b> backgrounds for your sticker wall, unlocked by collecting. 🖨️ Print turns your wall into a poster.</li>
+              <li><b>Sticker levels:</b> a sticker is Lv 1 when you buy it and goes up a level each time you grow it. On your sticker wall, tap a sticker to grow it; 🏪 Shop opens the shop. After 🧹 Tidy up, tap 💾 Save view and practice shows your stickers the same way.</li>
               <li><b>Family goal:</b> a parent picks a reward and how many stars it takes. Every star anyone in the family earns counts. On the parent’s screen, stickers can also be given to a brother or sister.</li>
             </Section>
             <Section title="💬 Feedback">
               <li>Tap <b>💬 Feedback</b> (on the learner list, at the top of Help, or in the ⋯ menu while practicing). Type your message, or tap <b>🎤 Speak</b> and say it.</li>
               <li>Tick “You can email me back” if you’d like an answer by email.</li>
-              <li>Safari can’t listen in Tagalog or Farsi, so in Safari Iris listens in English and checks how it sounds. Chrome listens in the language itself.</li>
+              <li>If a browser can’t listen in a language (Safari can’t do Tagalog or Farsi), Iris listens in English and checks how it sounds.</li>
             </Section>
             <Section title="🧠 Meaning questions (Reading)">
               <li>From Level 31, after every other phrase or sentence, Iris asks what it means (3 choices).</li>

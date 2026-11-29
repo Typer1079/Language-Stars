@@ -68,6 +68,14 @@ export function cleanRewards(v: unknown): Rewards {
   if (typeof r.streakDay === 'string' && DAY.test(r.streakDay)) out.streakDay = r.streakDay
   if (typeof r.shieldDay === 'string' && DAY.test(r.shieldDay)) out.shieldDay = r.shieldDay
   if (typeof r.scene === 'string' && /^[a-z]{1,20}$/.test(r.scene)) out.scene = r.scene
+  if (r.wall && typeof r.wall === 'object' && !Array.isArray(r.wall)) {
+    const w = r.wall as Record<string, unknown>
+    const num = (x: unknown, lo: number, hi: number) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : null)
+    const zoom = num(w.zoom, 0.05, 2)
+    const width = num(w.w, 200, 6000)
+    const height = num(w.h, 150, 6000)
+    if (zoom !== null && width !== null && height !== null) out.wall = { zoom: +zoom.toFixed(3), w: Math.round(width), h: Math.round(height) }
+  }
   return out
 }
 

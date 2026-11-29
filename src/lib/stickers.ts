@@ -17,6 +17,17 @@ export function growCost(growCount = 0): number {
 /** Practically no limit: Fibonacci costs grow far faster than anyone earns stars. */
 export const MAX_GROW = 60
 
+/** Sticker size on a board `width` px wide, from the saved wall view (null: no saved view). */
+export function layoutSize(layout: { zoom: number; w: number } | undefined, width: number): number | null {
+  if (!layout || !width || !layout.w) return null
+  return Math.max(0.05, Math.min(1.5, layout.zoom * (width / layout.w)))
+}
+
+/** A sticker's size level: 1 when bought, +1 each time it's grown (up to MAX_GROW + 1). */
+export function stickerLevel(st: Pick<PlacedSticker, 'growCount'>): number {
+  return Math.max(0, Math.min(MAX_GROW, Math.floor(Number(st.growCount) || 0))) + 1
+}
+
 /** Selling refunds exactly what was spent on the sticker. Older stickers (before costs were tracked) use the old 1, 2, 3 ... prices. */
 export function sellValue(st: Pick<PlacedSticker, 'growCount' | 'spent' | 'item'>): number {
   if (typeof st.spent === 'number' && st.spent >= 1) return Math.floor(st.spent)

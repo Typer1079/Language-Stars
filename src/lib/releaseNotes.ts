@@ -12,6 +12,19 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.13.0',
+    date: '2026-11-29',
+    title: 'Sticker levels and a wall that stays put',
+    items: [
+      '🔢 Every sticker shows its level (Lv 1 when you buy it, one more each time you grow it) on your sticker wall and in the shop. Turn the labels off with 🔢 Levels.',
+      '⬆️ Tap a sticker on your wall to see its level and size, grow it to the next level, or bring it to the middle. Grow-ups also say how many levels until they change.',
+      '🏪 The Sticker Shop opens right from your sticker wall.',
+      '💾 Save view: after 🧹 Tidy up or zooming, save the view and practice shows your stickers exactly that way (Done saves it too).',
+      '🎯 Reading, Spelling Bee and Languages are now clear buttons, with a ✓ on the one you’re practicing.',
+      '🇵🇭 Tagalog: if the browser can’t listen in Tagalog (it hears you but no words come back), Iris now switches to listening in English instead of hearing nothing.',
+    ],
+  },
+  {
     version: '1.12.0',
     date: '2026-11-29',
     title: 'Tell us what you think',

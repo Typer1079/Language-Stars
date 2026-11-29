@@ -713,7 +713,7 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
 
   return (
     <div className="flex min-h-dvh flex-col">
-      {wide && <StickerCanvas stickers={learner.stickers} onMove={moveOne} />}
+      {wide && <StickerCanvas stickers={learner.stickers} onMove={moveOne} layout={learner.rewards?.wall} />}
       <Confetti pieces={confetti} />
       {progressOpen && <ProgressView learner={learner} onClose={() => setProgressOpen(false)} />}
       {micHelp && <MicHelp reason={micHelp} onClose={() => setMicHelp(null)} onGranted={() => { setMicHelp(null); log('MIC', 'allowed after help'); setTimeout(() => engineRef.current?.listenNow(), 300) }} />}
@@ -857,7 +857,7 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
         )}
       </main>
 
-      {!wide && <StickerBoard name={learner.display_name} stickers={learner.stickers} onMove={moveOne} onShop={() => openShop('Pick a sticker for your board!')} scene={sceneOf(learner)} />}
+      {!wide && <StickerBoard name={learner.display_name} stickers={learner.stickers} onMove={moveOne} onShop={() => openShop('Pick a sticker for your board!')} scene={sceneOf(learner)} layout={learner.rewards?.wall} />}
 
       {roundDone && celebration && !shop && (
         <RoundCelebration
