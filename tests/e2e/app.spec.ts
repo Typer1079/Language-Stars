@@ -481,3 +481,52 @@ test('combos: five clean answers in a row earn double stars', async ({ page }) =
   // Five words and one bonus star.
   await expect.poll(() => state.learners[0].lifetime_stars).toBeGreaterThanOrEqual(41 + 6)
 })
+
+const pastRound = (daysAgo: number, over: Record<string, unknown> = {}) => ({
+  learner_id: 'l1', mode: 'reading', level: 1, level_after: 1, items: 10, clean: 9, coached: 1, skipped: 0, stars: 9,
+  questions: 0, questions_right: 0, seconds: 240, created_at: new Date(Date.now() - daysAgo * 86400000).toISOString(), ...over,
+})
+
+test('quests & badges tab: streak, today’s quests, weekly quest and badges with progress', async ({ page }) => {
+  const state = await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Olivia', rewards: { streak: 3, streakDay: new Date().toISOString().slice(0, 10), shields: 1 } })] })
+  state.rounds.push(pastRound(2), pastRound(1), pastRound(0))
+  await signIn(page)
+  const chip = page.getByRole('button', { name: "Olivia's quests and badges" })
+  await chip.click()
+  const album = page.getByRole('dialog', { name: /Olivia's collection/ })
+  await expect(album.getByRole('tab', { name: /Quests/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(album.getByRole('region', { name: 'Streak' })).toContainText('1/2 shields')
+  const quests = album.getByRole('region', { name: "Today's quests" })
+  await expect(quests.getByRole('listitem')).toHaveCount(4)
+  const badges = album.getByRole('region', { name: 'Badges' })
+  await expect(badges.getByRole('listitem', { name: 'Word Power' })).toContainText('27/100')
+  await expect(badges.getByRole('listitem', { name: 'Secret badge' }).first()).toBeVisible()
+})
+
+test('finishing a round pays a new badge once and shows it in the celebration', async ({ page }) => {
+  const state = await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', lifetime_stars: 41, spendable_stars: 3 })] })
+  for (let i = 0; i < 11; i++) state.rounds.push(pastRound(20 + i))
+  await signIn(page)
+  await page.getByRole('button', { name: 'Play as Ethan' }).click()
+  await page.locator('main button:has-text("Listen"), main button:has-text("Tap")').first().click()
+  const party = page.getByRole('dialog', { name: /Great round, Ethan!|Ethan graduated!/ })
+  await expect.poll(async () => {
+    if (await party.isVisible()) return true
+    const keep = page.getByRole('button', { name: /Keep Reading/ })
+    if (await keep.isVisible()) await keep.click()
+    const prompt = await page.getByRole('status').filter({ hasText: /Say ".+"!/ }).first().innerText().catch(() => '')
+    const target = /Say "(.+?)"!/.exec(prompt)?.[1]
+    if (target) await page.evaluate((w) => (window as unknown as { __say: (t: string) => boolean }).__say(w), target)
+    return party.isVisible()
+  }, { timeout: 60000, intervals: [700] }).toBe(true)
+  await expect(party).toContainText('Bronze badge: Word Power')
+  await expect.poll(() => ((state.learners[0].rewards?.claimed as string[] | undefined) ?? []).includes('b:words:bronze')).toBe(true)
+})
+
+test('before update 020, quests and badges show but nothing is paid', async ({ page }) => {
+  const state = await mockSupabase(page, { noRewards: true, learners: [learner({ id: 'l1', display_name: 'Ethan' })] })
+  for (let i = 0; i < 12; i++) state.rounds.push(pastRound(20 + i))
+  await signIn(page)
+  await page.getByRole('button', { name: "Ethan's quests and badges" }).click()
+  await expect(page.getByText(/paid once database update 020/)).toBeVisible()
+})

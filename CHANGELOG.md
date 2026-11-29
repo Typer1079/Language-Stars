@@ -2,6 +2,22 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.10.0 — 2026-11-29
+Gamification phase 2. **Database update 020** (adds `learners.rewards`).
+- **Quests** (`src/lib/goals.ts`): three daily quests picked from five (words on your own, 2 rounds,
+  10 minutes, 8 on your own in a round, a round of another started subject), the same all day on every
+  device; one weekly quest (4 different days: 15 ⭐ and a free mystery sticker). Progress comes from
+  practice rounds; payouts happen at the end of a round.
+- **Badges**: 11 with Bronze/Silver/Gold (+10/+25/+50 ⭐): Word Power, Regular, On Fire, Perfectionist,
+  Marathon, Explorer, Polyglot, Collector, and secret Early Bird, Night Owl, Comeback Kid.
+- **Day streak and shields**: a 🛡️ shield every 7 days in a row (max 2); coming back the day after one
+  missed day uses a shield to keep the streak. Nothing is ever taken away.
+- `learners.rewards` remembers what has been paid (old quest ids drop after 3 weeks), the streak and
+  shields. Without update 020, quests and badges show but nothing is paid (so nothing is paid twice).
+- New 🎯 Quests & badges tab in the collection; 🔥 streak chip (or 🎯 Quests) on learner cards; practice
+  menu item; the celebration lists the streak, shields, finished quests, weekly prize and new badges.
+- Help: "Quests, badges and streaks".
+
 ## 1.9.0 — 2026-11-29
 "Say it. Star it. Collect it!" — gamification phase 1. No database update.
 - **Sticker album** (`src/lib/album.ts`, `src/components/Album.tsx`): the Classics and each shop pack are

@@ -17,7 +17,8 @@ import { MicHelp } from './MicHelp'
 import { micBlocked } from '../lib/mic'
 import { gradeFor } from '../lib/levelGuide'
 import { setThemeChoice } from '../lib/theme'
-import { logRound } from '../lib/learnersApi'
+import { listRounds, logRound, rewardsAvailable, type RoundRecord } from '../lib/learnersApi'
+import { settleGoals } from '../lib/goals'
 import { avatarFor } from '../lib/avatars'
 import { reportProblem, type ProblemKind } from '../lib/problems'
 import { subject } from '../lib/subjects'
@@ -86,6 +87,13 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
   const lastItemClean = useRef(false)
   const [comboShown, setComboShown] = useState(0)
   const roundStartLearner = useRef<Learner | null>(null)
+  // Practice history for quests and badges: loaded once, then each finished round is added.
+  const history = useRef<RoundRecord[]>([])
+  useEffect(() => {
+    let live = true
+    listRounds(learner.id, 3650).then((r) => { if (live) history.current = [...r, ...history.current] }).catch(() => {})
+    return () => { live = false }
+  }, [learner.id])
   const [micHelp, setMicHelp] = useState<'blocked' | 'dictation' | null>(null)
   // Spelling Bee: letters heard so far, a wrong spelling to show, help Iris gave, and typing.
   const [spelled, setSpelled] = useState<string[]>([])
@@ -135,7 +143,7 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
     const r = roundLog.current
     const l = learnerRef.current
     if (r.items > 0 || r.questions > 0) {
-      void logRound({
+      const rec: RoundRecord = {
         learner_id: l.id, mode: r.mode, level: r.level,
         level_after: levelOf(l, r.mode),
         items: r.items, clean: r.clean, coached: r.coached, skipped: r.skipped,
@@ -143,7 +151,9 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
         questions: r.questions, questions_right: r.questionsRight,
         // Counted time per round is capped, so a learner who walks away doesn't inflate it.
         seconds: Math.min(Math.round((Date.now() - r.start) / 1000), 20 * 60),
-      }).catch(() => { /* graphs are best effort; practice never waits on them */ })
+      }
+      history.current = [...history.current, { ...rec, created_at: new Date().toISOString() }]
+      void logRound(rec).catch(() => { /* graphs are best effort; practice never waits on them */ })
     }
     r.items = r.clean = r.coached = r.skipped = r.questions = r.questionsRight = 0
   }, [])
@@ -267,6 +277,13 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
 
   /** Full-screen celebration at the end of a round (or on graduating to the next level). */
   const showCelebration = useCallback((c: Celebration) => {
+    // Quests, badges and the day streak: paid once each (only when the database can remember it).
+    if (rewardsAvailable()) {
+      const g = settleGoals(learnerRef.current, history.current)
+      learnerRef.current = g.learner
+      onChange(g.learner)
+      c = { ...c, goals: g.events }
+    }
     const start = roundStartLearner.current
     const earned = start ? newlyEarned(start, learnerRef.current) : { stamps: [], legends: [] }
     c = { ...c, stamps: earned.stamps, legends: earned.legends, bestCombo: bestCombo.current }
@@ -275,7 +292,7 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
     setConfetti(makeConfetti(c.kind === 'levelup' ? 90 : 60))
     playFanfare()
     log('CELEBRATE', `${c.kind} L${c.fromLevel}->L${c.toLevel} clean=${c.clean}/${c.attempts} +${c.starsEarned}`)
-  }, [log])
+  }, [log, onChange])
 
   const finishRound = useCallback(() => {
     engineRef.current?.stopAll()
@@ -716,6 +733,7 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
                   <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50" onClick={() => setWallOpen(true)}>🖼️ Arrange my stickers</button>
                   <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50" onClick={() => setAlbumOpen('stickers')}>📒 My sticker album</button>
                   <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50" onClick={() => setAlbumOpen('passport')}>🛂 My passport</button>
+                  <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50" onClick={() => setAlbumOpen('goals')}>🎯 Quests &amp; badges</button>
                   <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50" onClick={() => setHelpOpen(true)}>❓ How levels work</button>
                   <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50"
                     onClick={() => { const dark = document.documentElement.classList.contains('dark'); setThemeChoice(dark ? 'light' : 'dark'); setMenuOpen(false) }}>

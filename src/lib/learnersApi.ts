@@ -7,11 +7,13 @@ const BASE_COLUMNS =
 
 // Newer columns come from later database updates. Until an update is run, the app keeps
 // working without that feature instead of failing: 006 adds avatars, 008 adds the Spelling Bee.
-// 014 adds learner_subjects (levels as rows), read here as an embedded list.
+// 014 adds learner_subjects (levels as rows), read here as an embedded list. 020 adds rewards
+// (quests, badges, streaks): without it they still show but aren't paid out or remembered.
 const OPTIONAL: Record<string, string[]> = {
   avatar: ['avatar'],
   spelling: ['spelling_level', 'spelling_best'],
   levels: ['learner_subjects(subject, level, best)'],
+  rewards: ['rewards'],
 }
 const missing = new Set<string>()
 // Set when saving to learner_subjects isn't possible yet (before database update 015): levels are
@@ -40,7 +42,7 @@ function strip<T extends object>(row: T): T {
 /** Retries a request without whichever newer column the database doesn't have yet. */
 async function withFallback<R extends { error: { message?: string } | null }>(run: () => PromiseLike<R>): Promise<R> {
   let res = await run()
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 5; i++) {
     const g = missingGroup(res.error)
     if (!g) break
     missing.add(g)
@@ -439,3 +441,4 @@ export async function reactivateAfterInactivity(): Promise<boolean> {
   const { data, error } = await supabase.rpc('reactivate_after_inactivity')
   return !error && data === true
 }
+export const rewardsAvailable = () => !missing.has('rewards')

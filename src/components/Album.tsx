@@ -8,8 +8,9 @@ import { playChime } from '../lib/sfx'
 import { MAX_STICKERS } from '../lib/stickers'
 import type { StickerItem } from '../lib/stickerPool'
 import type { Learner } from '../lib/types'
+import { Goals } from './Goals'
 
-export type AlbumTab = 'stickers' | 'passport'
+export type AlbumTab = 'stickers' | 'passport' | 'goals'
 
 /**
  * "Say it. Star it. Collect it!" The sticker album (sets, rarity, legendary stickers, mystery
@@ -64,9 +65,10 @@ export function Album({ learner, onChange, onClose, start = 'stickers' }: {
             <button type="button" className="btn btn-sm bg-indigo-600 text-white" onClick={onClose}>Done</button>
           </div>
         </div>
-        <div className="mx-auto mt-3 flex max-w-5xl gap-2" role="tablist" aria-label="Collection">
+        <div className="mx-auto mt-3 flex max-w-5xl gap-2 overflow-x-auto" role="tablist" aria-label="Collection">
           <Tab on={tab === 'stickers'} onClick={() => setTab('stickers')}>📒 Sticker album <span className="opacity-70">{collected}/{total}</span></Tab>
           <Tab on={tab === 'passport'} onClick={() => setTab('passport')}>🛂 Passport <span className="opacity-70">{stampsEarned}/{stamps.length}</span></Tab>
+          <Tab on={tab === 'goals'} onClick={() => setTab('goals')}>🎯 Quests &amp; badges</Tab>
         </div>
       </div>
 
@@ -97,8 +99,10 @@ export function Album({ learner, onChange, onClose, start = 'stickers' }: {
                   }} />
               ))}
             </>
-          ) : (
+          ) : tab === 'passport' ? (
             <Passport learner={l} />
+          ) : (
+            <Goals learner={l} />
           )}
         </div>
       </div>
@@ -109,7 +113,7 @@ export function Album({ learner, onChange, onClose, start = 'stickers' }: {
 function Tab({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" role="tab" aria-selected={on} onClick={onClick}
-      className={`rounded-full px-4 py-2 text-sm font-bold transition ${on ? 'bg-indigo-600 text-white shadow' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100'}`}>
+      className={`shrink-0 whitespace-nowrap rounded-full px-4 py-2 text-sm font-bold transition ${on ? 'bg-indigo-600 text-white shadow' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100'}`}>
       {children}
     </button>
   )

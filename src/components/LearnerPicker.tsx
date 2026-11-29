@@ -6,6 +6,7 @@ import { ProgressView } from './Progress'
 import { StickerWall } from './Stickers'
 import { Album, type AlbumTab } from './Album'
 import { ownedIds, passportStamps, SETS } from '../lib/album'
+import { savedStreak } from '../lib/goals'
 import { AVATAR_GROUPS, SKIN_TONES, avatarFor, toneOf, withTone } from '../lib/avatars'
 import { availableSubjects, avatarsAvailable, myRanks } from '../lib/learnersApi'
 import { medal } from '../lib/ranks'
@@ -179,6 +180,15 @@ function LearnerCard({ learner: l, onPlay, onProgress, onStickers, onAlbum, onEd
             className="rounded-full bg-fuchsia-50 px-2.5 py-1 text-fuchsia-800 ring-1 ring-fuchsia-200 hover:bg-fuchsia-100">📒 {ownedIds(l).size}/{SETS.reduce((n, s) => n + s.items.length, 0)}</button>
           <button type="button" onClick={() => onAlbum('passport')} aria-label={`${l.display_name}'s passport`} title="Passport: a stamp for each milestone level"
             className="rounded-full bg-rose-50 px-2.5 py-1 text-rose-800 ring-1 ring-rose-200 hover:bg-rose-100">🛂 {passportStamps(l, availableSubjects()).filter((s) => s.earned).length} stamps</button>
+          {(() => {
+            const st = savedStreak(l)
+            return (
+              <button type="button" onClick={() => onAlbum('goals')} aria-label={`${l.display_name}'s quests and badges`} title="Quests, badges and day streak"
+                className={`rounded-full px-2.5 py-1 ring-1 ${st.current ? 'bg-orange-50 text-orange-800 ring-orange-200 hover:bg-orange-100' : 'bg-indigo-50 text-indigo-800 ring-indigo-200 hover:bg-indigo-100'}`}>
+                {st.current ? `🔥 ${st.current} day${st.current === 1 ? '' : 's'}${st.shields ? ` · ${'🛡️'.repeat(st.shields)}` : ''}` : '🎯 Quests'}
+              </button>
+            )
+          })()}
           {overall && (
             <span className={`rounded-full px-2.5 py-1 ${overall.rank <= 3 ? 'bg-gradient-to-r from-amber-200 to-yellow-100 text-amber-900 ring-1 ring-amber-300' : 'bg-indigo-50 text-indigo-800'}`}
               title="Overall world rank (by lifetime stars). Everyone else's names stay private.">

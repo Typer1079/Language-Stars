@@ -3,6 +3,7 @@ import { stageName } from '../../lib/curriculum'
 import { gradeFor } from '../../lib/levelGuide'
 import { subject, type SubjectId } from '../../lib/subjects'
 import type { Legend, Stamp } from '../../lib/album'
+import { TIER_LOOK, TIER_STARS, type GoalEvents } from '../../lib/goals'
 
 export interface Celebration {
   /** 'levelup': mastered the level and moving up. 'round': finished a round at the same level. */
@@ -20,6 +21,8 @@ export interface Celebration {
   legends?: Legend[]
   /** Most clean answers in a row this round. */
   bestCombo?: number
+  /** Quests finished, badges earned and the day streak (paid out at the end of the round). */
+  goals?: GoalEvents
 }
 
 /**
@@ -34,7 +37,7 @@ export function RoundCelebration({ c, name, mode, balance, lifetime, progress, o
   lifetime: number
   progress: { done: number; needed: number }
   onShop: () => void
-  onAlbum: (tab: 'stickers' | 'passport') => void
+  onAlbum: (tab: 'stickers' | 'passport' | 'goals') => void
   onNext: () => void
   onExit: () => void
   exitLabel: string
@@ -87,6 +90,25 @@ export function RoundCelebration({ c, name, mode, balance, lifetime, progress, o
           <p className="mx-auto mt-4 max-w-sm rounded-3xl bg-white/95 p-4 text-sm font-semibold text-sky-900 shadow-2xl">
             That level was tricky today, so let’s practice Level {c.movedDownTo} again. Master it to climb back up! Your stars and stickers are safe.
           </p>
+        )}
+
+        {c.goals && (c.goals.quests.length > 0 || c.goals.badges.length > 0 || c.goals.streak > 1 || c.goals.shieldEarned || c.goals.shieldUsed) && (
+          <div className="celebrate-pop mx-auto mt-3 max-w-sm space-y-1.5 rounded-3xl bg-white/95 p-3 text-left text-sm text-slate-900 shadow-2xl" style={{ animationDelay: '0.2s' }}>
+            {c.goals.streak > 1 && <p className="font-bold text-orange-700">🔥 {c.goals.streak} days in a row!</p>}
+            {c.goals.shieldUsed && <p className="font-semibold text-sky-800">🛡️ A shield saved your streak for the day you missed.</p>}
+            {c.goals.shieldEarned && <p className="font-semibold text-sky-800">🛡️ 7 days in a row: you earned a streak shield!</p>}
+            {c.goals.quests.map((q) => (
+              <button key={q.id} type="button" onClick={() => onAlbum('goals')} className="flex w-full items-center gap-2 rounded-xl bg-emerald-50 px-2 py-1.5 text-left hover:bg-emerald-100">
+                <span aria-hidden="true">✅</span><span className="flex-1"><b>Quest done:</b> {q.title}</span><span className="font-bold text-amber-700">+{q.stars} ⭐</span>
+              </button>
+            ))}
+            {c.goals.stickers.map((s) => <p key={s.label} className="font-semibold text-fuchsia-800">🎁 Weekly prize: {s.emoji} {s.label} is in your album!</p>)}
+            {c.goals.badges.map((b) => (
+              <button key={`${b.badge.id}-${b.tier}`} type="button" onClick={() => onAlbum('goals')} className={`flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left ${TIER_LOOK[b.tier].bg}`}>
+                <span aria-hidden="true">{b.badge.icon}</span><span className="flex-1"><b>{TIER_LOOK[b.tier].label} badge:</b> {b.badge.name}</span><span className="font-bold text-amber-700">+{TIER_STARS[b.tier]} ⭐</span>
+              </button>
+            ))}
+          </div>
         )}
 
         {(c.stamps?.length || c.legends?.length) ? (

@@ -27,6 +27,7 @@ export interface MockLearner {
   mastered: Record<string, string[]>
   stickers: unknown[]
   avatar?: string | null
+  rewards?: Record<string, unknown>
 }
 
 export interface MockState {
@@ -38,6 +39,8 @@ export interface MockState {
   /** Level saves to learner_subjects (database update 015). Set `levelRowsTable: false` to act like an older database. */
   levelUpserts: number
   levelRowsTable: boolean
+  /** Act like the database before update 020 (no learners.rewards). */
+  noRewards?: boolean
   /** Act like the database before update 019: "insert or update" on learner_subjects is refused. */
   upsertDenied?: boolean
   /** Rows in the subjects table (all subjects after update 017; none before 015). */
@@ -103,6 +106,9 @@ export async function mockSupabase(page: Page, init: Partial<MockState> = {}): P
         const embed = state.levelRowsTable && (url.searchParams.get('select') ?? '').includes('learner_subjects')
         if (!state.levelRowsTable && (url.searchParams.get('select') ?? '').includes('learner_subjects')) {
           return json({ code: 'PGRST200', message: "Could not find a relationship between 'learners' and 'learner_subjects' in the schema cache" }, 400)
+        }
+        if (state.noRewards && (url.searchParams.get('select') ?? '').includes('rewards')) {
+          return json({ code: '42703', message: 'column learners.rewards does not exist' }, 400)
         }
         return json(state.learners.filter(visible).map((l) => embed
           ? { ...l, learner_subjects: [

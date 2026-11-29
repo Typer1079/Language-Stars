@@ -1,7 +1,7 @@
 import { ALL_AVATARS } from './avatars'
 import { maxLevel } from './progress'
 import { MAX_STICKERS } from './stickers'
-import { AGE_GROUPS, newId, type AgeGroup, type Learner, type LearnerDraft, type LearnerKind, type Mode, type PlacedSticker, type StickerStyle } from './types'
+import { AGE_GROUPS, newId, type AgeGroup, type Learner, type LearnerDraft, type LearnerKind, type Mode, type PlacedSticker, type Rewards, type StickerStyle } from './types'
 import { isSubjectId, SUBJECTS } from './subjects'
 
 // Input validation for anything that comes from a file or the network (NIST 800-53 SI-10).
@@ -51,6 +51,21 @@ export function cleanStickers(v: unknown): PlacedSticker[] {
       if (typeof s.item === 'string' && /^[a-z0-9-]{1,60}$/.test(s.item)) out.item = s.item
       return out
     })
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+/** Quest and badge payouts, streak and shields (nothing unexpected is kept). */
+export function cleanRewards(v: unknown): Rewards {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {}
+  const r = v as Record<string, unknown>
+  const out: Rewards = {}
+  if (Array.isArray(r.claimed)) out.claimed = r.claimed.filter((x): x is string => typeof x === 'string' && /^[a-z0-9:-]{3,40}$/.test(x)).slice(-300)
+  if (Array.isArray(r.shielded)) out.shielded = r.shielded.filter((x): x is string => typeof x === 'string' && DAY.test(x)).slice(-30)
+  if (r.streak !== undefined) out.streak = int(r.streak, 0, 100000, 0)
+  if (r.shields !== undefined) out.shields = int(r.shields, 0, 2, 0)
+  if (typeof r.streakDay === 'string' && DAY.test(r.streakDay)) out.streakDay = r.streakDay
+  if (typeof r.shieldDay === 'string' && DAY.test(r.shieldDay)) out.shieldDay = r.shieldDay
+  return out
 }
 
 export function cleanMastered(v: unknown): Record<string, string[]> {
@@ -105,6 +120,7 @@ export function cleanLearnerDraft(v: Record<string, unknown>, kind: LearnerKind)
     spendable_stars,
     mastered: cleanMastered(v.mastered ?? v.masteredWordsByLevel),
     stickers: cleanStickers(v.stickers ?? v.placedStickers),
+    ...(v.rewards ? { rewards: cleanRewards(v.rewards) } : {}),
   }
 }
 

@@ -68,6 +68,12 @@ export function HelpGuide({ onClose, start = 'rules', highlight }: { onClose: ()
               <li><b>Rarity:</b> Common (1 ⭐), Rare (2 ⭐), Epic (3 ⭐). <b>Legendary</b> stickers can’t be bought: earn them by finishing a set, reaching big levels or star milestones, then put them on your wall for free.</li>
               <li><b>Passport:</b> a stamp at Levels 5, 10, 20 and 30 in every language, and 10, 25, 50, 75 and 100 in Reading and Spelling Bee.</li>
             </Section>
+            <Section title="🎯 Quests, badges and streaks">
+              <li><b>Quests:</b> three new ones every day (3–5 ⭐ each) and one a week: practice on 4 different days for 15 ⭐ and a free surprise sticker.</li>
+              <li><b>Badges:</b> each has Bronze (+10 ⭐), Silver (+25 ⭐) and Gold (+50 ⭐). A few are secret until you earn them.</li>
+              <li><b>Day streak:</b> practice every day to grow it. Every 7 days in a row earns a 🛡️ shield (up to 2) that covers one missed day. A streak never takes away stars or stickers.</li>
+              <li>Stars for quests and badges are added at the end of the round.</li>
+            </Section>
             <Section title="🧠 Meaning questions (Reading)">
               <li>From Level 31, after every other phrase or sentence, Iris asks what it means (3 choices).</li>
               <li>From Level 56, every word and sentence gets a meaning question.</li>

@@ -12,6 +12,18 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.10.0',
+    date: '2026-11-29',
+    title: 'Quests, badges and streaks',
+    items: [
+      '🎯 Daily quests: three new ones every day, like "Get 15 words on your own" or "Do a round of Korean", for 3–5 ⭐ each.',
+      '📅 Weekly quest: practice on 4 different days for 15 ⭐ and a free surprise sticker for your album.',
+      '🏅 Badges: 11 badges with Bronze, Silver and Gold tiers (+10, +25 and +50 ⭐), each with a progress bar. Three are secret until you find them!',
+      '🔥 Day streaks: practice every day to grow your streak. Every 7 days in a row earns a 🛡️ shield (up to 2) that covers one missed day.',
+      'Find it all in the new 🎯 Quests & badges tab, from the 🔥 chip on each learner card. The round celebration shows finished quests and new badges.',
+    ],
+  },
+  {
     version: '1.9.0',
     date: '2026-11-29',
     title: 'Say it. Star it. Collect it!',

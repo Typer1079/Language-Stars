@@ -24,6 +24,21 @@ export interface PlacedSticker {
 }
 
 /** A learner profile, stored in the `learners` table. */
+/** Quests and badges already paid out, streak and shields (database update 020). */
+export interface Rewards {
+  /** Paid-out quest and badge ids ("d:2026-11-29:words", "w:2026-11-23", "b:words:gold"). */
+  claimed?: string[]
+  /** Days in a row with practice (or a shield), as of `streakDay`. */
+  streak?: number
+  streakDay?: string
+  /** Streak shields ready to cover a missed day (0–2). */
+  shields?: number
+  /** Days a shield covered. */
+  shielded?: string[]
+  /** Day the last shield was earned (one per 7 days in a row). */
+  shieldDay?: string
+}
+
 export interface Learner {
   id: string
   display_name: string
@@ -51,6 +66,7 @@ export interface Learner {
   /** Mastered words per level: "1".."5" for reading, "1_es".."6_es" for Spanish. */
   mastered: Record<string, string[]>
   stickers: PlacedSticker[]
+  rewards?: Rewards
   updated_at?: string
 }
 
