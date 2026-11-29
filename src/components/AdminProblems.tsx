@@ -4,6 +4,7 @@ import { fetchProblems, kindLabel, problemsToText, resolveProblems, type Problem
 import { Notice } from './ui/Notice'
 import { formatDateTime } from '../lib/format'
 import { subject } from '../lib/subjects'
+import { fixStatus } from '../lib/fixes'
 
 const PERIODS = [
   { days: 1, label: 'Last 24 hours' },
@@ -21,6 +22,16 @@ const KINDS: { kind: ProblemKind; icon: string; short: string; tone: string }[] 
 const kindInfo = (k: string) => KINDS.find((x) => x.kind === k) ?? KINDS[0]
 const modeIcon = (m: string | null) => (m ? subject(m).icon : '')
 const when = (d: string) => formatDateTime(d)
+const RUNNING = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0'
+
+// Reports the admin reopened by hand are never auto-resolved again (kept on this device).
+const REOPENED_KEY = 'ls-reopened-problems'
+function reopenedIds(): Set<string> {
+  try { return new Set(JSON.parse(localStorage.getItem(REOPENED_KEY) ?? '[]') as string[]) } catch { return new Set() }
+}
+function rememberReopened(ids: string[]) {
+  try { localStorage.setItem(REOPENED_KEY, JSON.stringify([...new Set([...reopenedIds(), ...ids])].slice(-500))) } catch { /* private mode */ }
+}
 
 async function copyText(text: string): Promise<boolean> {
   try {
@@ -67,15 +78,36 @@ export function AdminProblems() {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const load = () => {
+  // Open reports that a live update already fixed (or that aren't app bugs) are marked fixed
+  // automatically, so the list shows only what's still pending.
+  const autoResolve = async (l: ProblemReport[]): Promise<boolean> => {
+    const skip = reopenedIds()
+    const done = l.filter((p) => !p.resolved_at && !skip.has(p.id) && fixStatus(p, RUNNING)?.state === 'fixed')
+    if (!done.length) return false
+    try {
+      await resolveProblems(done.map((p) => p.id), true)
+    } catch {
+      return false
+    }
+    const titles = [...new Set(done.map((p) => fixStatus(p, RUNNING)!.fix.title.split(':')[0].split(' (')[0]))]
+    setNote(`Auto-resolved ${done.length} report${done.length === 1 ? '' : 's'} already fixed by updates or not app bugs: ${titles.join(' · ')}. Tick “show fixed” to see them.`)
+    return true
+  }
+
+  const load = (): Promise<void> => {
     return fetchProblems(days, showFixed)
-      .then((l) => { setError(''); setList(l); setPicked((s) => new Set([...s].filter((id) => l.some((p) => p.id === id)))) })
+      .then(async (l) => {
+        if (await autoResolve(l)) return load()
+        setError(''); setList(l); setPicked((s) => new Set([...s].filter((id) => l.some((p) => p.id === id))))
+      })
       .catch((e) => setError(/authoriz/i.test(String(e?.message)) ? 'Not allowed: admin with a two-step / Face ID sign-in only.' : /admin_problems/.test(String(e?.message)) ? 'Run database update 012 to see problem reports here.' : dbMessage(e)))
   }
   // Loads from the database (an external system) whenever the period or filter changes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void load() }, [days, showFixed])
 
+  const pendingCount = (list ?? []).filter((p) => !p.resolved_at && fixStatus(p, RUNNING)?.state !== 'waiting').length
+  const waitingCount = (list ?? []).filter((p) => !p.resolved_at && fixStatus(p, RUNNING)?.state === 'waiting').length
   const shown = useMemo(() => (list ?? []).filter((p) => kind === 'all' || p.kind === kind), [list, kind])
   const counts = useMemo(() => Object.fromEntries(KINDS.map((k) => [k.kind, (list ?? []).filter((p) => p.kind === k.kind).length])), [list])
   const pickedList = shown.filter((p) => picked.has(p.id))
@@ -95,6 +127,7 @@ export function AdminProblems() {
     setBusy(true)
     try {
       const n = await resolveProblems(ids, fixed)
+      if (!fixed) rememberReopened(ids)
       setNote(`${fixed ? 'Marked fixed' : 'Reopened'}: ${n} report${n === 1 ? '' : 's'}.`)
       setPicked(new Set())
       await load()
@@ -110,7 +143,7 @@ export function AdminProblems() {
   return (
     <div className="mt-4 panel" id="problems">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="text-xs font-bold text-slate-700">🛠️ Problems ({list ? `${list.filter((p) => !p.resolved_at).length} open` : '…'}) <span className="font-normal text-slate-500">· errors, stuck learners, mic trouble · kept 90 days</span></div>
+        <div className="text-xs font-bold text-slate-700">🛠️ Pending problems ({list ? pendingCount : '…'}){waitingCount > 0 && <span className="font-semibold text-amber-700"> · {waitingCount} fixed in an update that isn’t live yet</span>} <span className="font-normal text-slate-500">· errors, stuck learners, mic trouble · kept 90 days</span></div>
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-1 text-xs text-slate-600"><input type="checkbox" checked={showFixed} onChange={(e) => setShowFixed(e.target.checked)} /> show fixed</label>
           <select className="input w-auto py-1.5 text-sm" value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Period">
@@ -133,7 +166,7 @@ export function AdminProblems() {
       {error && <Notice tone="error">{error}</Notice>}
       {note && <Notice tone="info" className="mb-2">{note}</Notice>}
       {!list && !error && <p className="py-4 text-center text-sm text-slate-500">Loading…</p>}
-      {list && shown.length === 0 && <p className="py-4 text-center text-sm text-slate-500">No problems in this period 🎉</p>}
+      {list && shown.length === 0 && <p className="py-4 text-center text-sm text-slate-500">No pending problems in this period 🎉</p>}
 
       {shown.length > 0 && (
         <div className="sticky top-0 z-10 mb-1 flex flex-wrap items-center gap-2 border-b border-slate-100 bg-white py-2">
@@ -163,6 +196,13 @@ export function AdminProblems() {
                     {p.learner && <span className="font-mono text-[11px] text-slate-400">· {p.learner}</span>}
                     {p.resolved_at && <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-bold text-emerald-800">fixed</span>}
                   </div>
+                  {(() => {
+                    const f = fixStatus(p, RUNNING)
+                    if (!f) return null
+                    return f.state === 'waiting' && !p.resolved_at
+                      ? <p className="mt-0.5 text-[11px] font-semibold text-amber-700">⏳ Fixed in {f.fix.version}: {f.fix.title}. It clears by itself once {f.fix.version} is live.</p>
+                      : p.resolved_at ? <p className="mt-0.5 text-[11px] font-semibold text-emerald-700">✓ {f.fix.version ? `Fixed in ${f.fix.version}` : 'Not an app bug'}: {f.fix.title}</p> : null
+                  })()}
                   {p.item && <p className="mt-0.5 truncate text-sm font-semibold text-slate-800" title={p.item}>{p.item}</p>}
                   {p.heard.length > 0 && <p className="truncate text-xs text-slate-600" title={p.heard.join(' | ')}>Heard: {p.heard.map((h) => `“${h}”`).join(' · ')}</p>}
                   {p.detail && <p className="line-clamp-2 break-words font-mono text-[11px] text-rose-700">{p.detail}</p>}

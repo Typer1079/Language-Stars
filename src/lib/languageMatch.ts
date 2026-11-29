@@ -35,7 +35,7 @@ function sameConsonants(heard: string, answer: string): boolean {
   const a = consonantKey(answer)
   const h = consonantKey(heard)
   if (a.length < 3 || !h) return false
-  return h === a || (a.length >= 6 && Math.abs(h.length - a.length) <= 1 && editDistance(h, a) <= 1)
+  return h === a || (a.length >= 5 && Math.abs(h.length - a.length) <= 1 && editDistance(h, a) <= 1)
 }
 
 function baseScore(heard: string, it: PracticeItem, lang: LanguageInfo): number {

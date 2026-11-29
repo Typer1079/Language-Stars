@@ -726,3 +726,25 @@ for (const how of ['language-not-supported', 'silent'] as const) {
     expect(await page.evaluate(() => (window as unknown as { __rec: { lang: string } }).__rec.lang)).toBe('en-US')
   })
 }
+
+test('admin: problems an update already fixed are resolved automatically; only pending ones show', async ({ page }) => {
+  const state = await mockSupabase(page, { admin: true, learners: [learner({ id: 'l1', display_name: 'Ethan' })] })
+  const base = { heard: [], seconds: 20, level: 1, log: null, created_at: new Date().toISOString(), resolved_at: null, learner: 'a9ea3f', learner_kind: 'self', reporter: 'abc' }
+  state.problems.push(
+    { ...base, id: 'old', kind: 'mic', mode: 'tagalog', item: 'yes → oo', detail: 'MIC_ERR service-not-allowed', device: 'Mac · Safari', app_version: '1.9.0 (build 63)' },
+    { ...base, id: 'perm', kind: 'mic', mode: 'spanish', item: 'a bank → un banco', detail: 'MIC_ERR not-allowed', device: 'iPhone · Safari', app_version: '1.8.3' },
+    { ...base, id: 'new', kind: 'error', mode: null, item: '#/', detail: 'TypeError: boom', device: 'Mac · Chrome', app_version: `${pkg.version} (build 70)` },
+  )
+  await signIn(page, 'admin@example.com')
+  await page.getByRole('button', { name: /Admin/ }).click()
+  await page.getByRole('navigation', { name: 'Admin sections' }).getByRole('button', { name: /Problems/ }).click()
+  const problems = page.locator('#problems')
+  await expect(problems).toContainText('Pending problems (1)')
+  await expect(problems).toContainText('TypeError: boom')
+  await expect(problems).not.toContainText('yes → oo')
+  await expect(problems).toContainText(/Auto-resolved 2 reports/)
+  expect(state.problems.filter((p) => p.resolved_at).map((p) => p.id).sort()).toEqual(['old', 'perm'])
+  await problems.getByRole('checkbox', { name: 'show fixed' }).check()
+  await expect(problems).toContainText('Fixed in 1.12.0')
+  await expect(problems).toContainText('Not an app bug')
+})

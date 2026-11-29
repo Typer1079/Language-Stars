@@ -1,0 +1,87 @@
+import type { ProblemReport } from './problems'
+
+/**
+ * Known fixes, so the admin's problem list only shows what still needs work. When the app running
+ * the admin page is at (or past) a fix's version, open reports it covers, sent from an older app
+ * version, are marked fixed automatically. A report from the fixed version or later stays open:
+ * that means the fix didn't cover it. `version: null` means it isn't an app bug (a device setting).
+ * Add an entry here with each release that fixes reported problems.
+ */
+export interface KnownFix {
+  id: string
+  version: string | null
+  title: string
+  match: (p: Pick<ProblemReport, 'kind' | 'mode' | 'item' | 'detail' | 'log' | 'device'>) => boolean
+}
+
+const SPEECHLESS = new Set(['tagalog', 'farsi']) // languages some browsers can't listen in
+const struggle = (k: string) => k === 'skipped' || k === 'stuck' || k === 'gave_up'
+const text = (p: Pick<ProblemReport, 'detail' | 'log'>) => `${p.detail ?? ''}\n${p.log ?? ''}`
+
+export const KNOWN_FIXES: KnownFix[] = [
+  {
+    id: 'mic-permission', version: null,
+    title: 'Microphone permission was off on that device (not an app bug; the app shows how to turn it on)',
+    match: (p) => p.kind === 'mic' && /(?<!service-)not-allowed/.test(text(p)) && !/service-not-allowed/.test(text(p)),
+  },
+  {
+    id: 'dictation-off', version: null,
+    title: 'Dictation / Siri was off on that device (not an app bug; the app shows how to turn it on)',
+    match: (p) => p.kind === 'mic' && /service-not-allowed/.test(text(p)) && !SPEECHLESS.has(p.mode ?? ''),
+  },
+  {
+    id: 'portuguese-matching', version: '1.8.1',
+    title: 'Portuguese answers matched more fairly (1.8.1 bug round)',
+    match: (p) => p.mode === 'portuguese' && struggle(p.kind),
+  },
+  {
+    id: 'safari-language', version: '1.12.0',
+    title: 'Safari can’t listen in Tagalog or Farsi: the app now listens in English instead of “microphone off”',
+    match: (p) => SPEECHLESS.has(p.mode ?? '') && /Safari/.test(p.device ?? '') && !/MIC_LANG/.test(text(p)) && (p.kind === 'mic' || struggle(p.kind)),
+  },
+  {
+    id: 'reading-short-phrase', version: '1.12.0',
+    title: 'Reading: near-sounding short words inside a phrase now count (“can van” for “tan van”)',
+    match: (p) => p.mode === 'reading' && struggle(p.kind) && /^[a-z]{2,3}( [a-z]{2,3})+$/i.test((p.item ?? '').replace(/\s*\(.*\)$/, '')),
+  },
+  {
+    id: 'chrome-language', version: '1.13.0',
+    title: 'Chrome “language not supported” or no words back: the app now switches to English listening',
+    match: (p) => SPEECHLESS.has(p.mode ?? '') && /language-not-supported/.test(text(p)),
+  },
+  {
+    id: 'english-letters-dropped-sound', version: '1.13.1',
+    title: 'English listening for Tagalog/Farsi forgives a dropped first sound (“Since Yana” = pasensya na)',
+    match: (p) => SPEECHLESS.has(p.mode ?? '') && /MIC_LANG/.test(text(p)) && struggle(p.kind),
+  },
+]
+
+/** "1.9.0 (build 63 · …)" → [1, 9, 0]; missing → [0, 0, 0]. */
+export function versionParts(v: string | null | undefined): number[] {
+  const m = /(\d+)\.(\d+)\.(\d+)/.exec(v ?? '')
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : [0, 0, 0]
+}
+
+export function compareVersions(a: string | null | undefined, b: string | null | undefined): number {
+  const x = versionParts(a)
+  const y = versionParts(b)
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]
+  return 0
+}
+
+export type FixStatus =
+  | { state: 'fixed'; fix: KnownFix } // covered by an update that's live (or not an app bug)
+  | { state: 'waiting'; fix: KnownFix } // fixed in a version that isn't live yet
+  | null // still needs work
+
+/** Whether a report is already dealt with by a known fix, given the app version that's live now. */
+export function fixStatus(p: Pick<ProblemReport, 'kind' | 'mode' | 'item' | 'detail' | 'log' | 'device' | 'app_version'>, running: string): FixStatus {
+  for (const fix of KNOWN_FIXES) {
+    if (!fix.match(p)) continue
+    if (fix.version === null) return { state: 'fixed', fix }
+    // Sent from the fixed version or later: the fix didn't cover it, so it still needs work.
+    if (compareVersions(p.app_version, fix.version) >= 0) continue
+    return compareVersions(running, fix.version) >= 0 ? { state: 'fixed', fix } : { state: 'waiting', fix }
+  }
+  return null
+}

@@ -2,6 +2,19 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.13.1 — 2026-11-29
+Problem list shows only pending problems. No database update.
+- **Known fixes** (`src/lib/fixes.ts`): each release that fixes reported problems adds an entry
+  (version, title, which reports it covers). When the admin page runs that version or later, open
+  reports it covers that came from an older app version are marked fixed automatically (the note says
+  what was auto-resolved). Reports sent from the fixed version or later stay open: the fix didn't cover
+  them. Microphone-permission and Dictation-off reports are marked "not an app bug" right away.
+  Reports a fix covers that isn't live yet show "⏳ Fixed in x.y.z" and aren't counted as pending.
+  A report reopened by hand is never auto-resolved again (remembered on that device).
+- **Admin**: "Pending problems (n)" with each resolved report's reason when "show fixed" is ticked.
+- **Fix (problem report, Tagalog in Safari)**: in English listening, the consonant outline allows one
+  slip from 5 consonants (was 6), so "Since Yana" counts for "pasensya na" (p dropped).
+
 ## 1.13.0 — 2026-11-29
 Stickers, subject buttons and Tagalog listening. No database update.
 - **Sticker levels**: `stickerLevel()` = grows + 1. Shown as a badge on each sticker on the wall

@@ -12,6 +12,14 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.13.1',
+    date: '2026-11-29',
+    title: 'Tagalog listening fix',
+    items: [
+      '🇵🇭 Tagalog and Farsi in Safari: when Iris listens in English, a dropped first sound is forgiven, so “Since Yana” counts for “pasensya na”.',
+    ],
+  },
+  {
     version: '1.13.0',
     date: '2026-11-29',
     title: 'Sticker levels and a wall that stays put',
