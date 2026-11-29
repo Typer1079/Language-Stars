@@ -763,3 +763,65 @@ test('sign-in says “passkey” and names how this device confirms it', async (
   await expect(page.getByText('Face ID', { exact: false })).toHaveCount(0)
   await ctx.close()
 })
+
+test('Chrome / Edge: Install opens the browser’s own install dialog (sign-in page and learner list)', async ({ page }) => {
+  await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan' })] })
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>
+    w.__prompts = 0
+    w.__fireInstall = (outcome: string) => {
+      const e = new Event('beforeinstallprompt', { cancelable: true }) as Event & Record<string, unknown>
+      e.prompt = async () => { w.__prompts = (w.__prompts as number) + 1 }
+      e.userChoice = Promise.resolve({ outcome })
+      window.dispatchEvent(e)
+    }
+  })
+  await page.goto('./')
+  const fire = (outcome: string) => page.evaluate((o) => (window as unknown as { __fireInstall: (o: string) => void }).__fireInstall(o), outcome)
+  await expect(page.getByRole('button', { name: 'How?' })).toBeVisible()
+  await fire('dismissed')
+  await page.getByRole('button', { name: 'Install', exact: true }).click()
+  await expect(page.getByText(/You can install it any time/)).toBeVisible()
+  await fire('accepted')
+  await page.getByRole('button', { name: 'Install', exact: true }).click()
+  await expect(page.getByText('✓ Language Stars is installed.')).toBeVisible()
+  expect(await page.evaluate(() => (window as unknown as { __prompts: number }).__prompts)).toBeGreaterThan(1)
+
+  await page.reload()
+  await signIn(page)
+  await expect(page.getByRole('button', { name: 'Play as Ethan' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '📲 Install app' })).toHaveCount(0)
+  await fire('accepted')
+  await page.getByRole('button', { name: '📲 Install app' }).click()
+  await expect(page.getByRole('button', { name: '📲 Install app' })).toHaveCount(0)
+})
+
+test('iPhone (iOS 26 Safari): “Show me” points at the ⋯ button and lists the steps', async ({ browser }) => {
+  const ctx = await browser.newContext({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1', viewport: { width: 390, height: 844 } })
+  const page = await ctx.newPage()
+  await page.addInitScript(FAKE_SPEECH)
+  await mockSupabase(page)
+  await page.goto('./')
+  await page.getByRole('button', { name: 'Show me' }).click()
+  const guide = page.getByRole('dialog', { name: /Home Screen/ })
+  await expect(guide).toContainText('Tap ⋯ at the bottom right of Safari')
+  await expect(guide).toContainText('Open as Web App')
+  await expect(guide.getByText('Tap ⋯ down here, then Share')).toBeVisible()
+  await guide.getByRole('button', { name: 'Got it' }).click()
+  await expect(guide).toBeHidden()
+  await ctx.close()
+})
+
+test('on a phone the language button is a full-width, easy-to-tap row', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', mode: 'tagalog' })] })
+  await signIn(page)
+  const lang = page.getByRole('group', { name: 'What Ethan practices today' }).getByRole('button', { name: /Languages:/ })
+  const box = (await lang.boundingBox())!
+  expect(box.height).toBeGreaterThanOrEqual(52)
+  expect(box.width).toBeGreaterThan(280)
+  await expect(lang).toContainText('8 languages')
+  await lang.click()
+  const choice = (await page.getByRole('group', { name: 'Choose a language' }).getByRole('button', { name: /French/ }).boundingBox())!
+  expect(choice.height).toBeGreaterThanOrEqual(52)
+})

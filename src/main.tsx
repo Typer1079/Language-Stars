@@ -17,10 +17,13 @@ initTheme()
 import { registerSW } from 'virtual:pwa-register'
 import ErrorBoundary from './components/ErrorBoundary'
 import { watchForErrors } from './lib/problems'
+import { watchInstallPrompt } from './lib/installPrompt'
 import Root from './Root'
 
 // App errors go to the admin's problem list (src/lib/problems.ts).
 watchForErrors()
+// Catch the browser's "Install app" offer early, so Install buttons can open it (src/lib/installPrompt.ts).
+watchInstallPrompt()
 
 // Installable app (PWA): works from the Home Screen and offline. When a new version is published,
 // load it right away instead of showing the old cached copy; check on launch, when the app comes

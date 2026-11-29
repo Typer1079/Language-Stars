@@ -10,6 +10,7 @@ import { getThemeChoice, setThemeChoice, type ThemeChoice } from '../lib/theme'
 import { Notice } from './ui/Notice'
 import { PageHeader } from './ui/PageHeader'
 import { formatDateTime } from '../lib/format'
+import InstallApp from './InstallApp'
 import { SUBJECTS } from '../lib/subjects'
 
 interface Props {
@@ -164,6 +165,8 @@ export default function Account(p: Props) {
           </>
         )}
       </section>
+
+      <InstallApp className="" />
 
       <section className="card flex flex-wrap gap-2">
         <button type="button" className="btn-secondary" onClick={() => supabase.auth.signOut()}>🚪 Sign out</button>

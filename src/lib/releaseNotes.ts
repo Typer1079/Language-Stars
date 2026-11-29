@@ -12,6 +12,17 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.13.3',
+    date: '2026-11-29',
+    title: 'One-tap install, and an easier language button',
+    items: [
+      '📲 Chrome and Edge (Android, Windows, Mac, Chromebook): the Install button now opens the browser’s own install window. After you sign in, an “📲 Install app” button also appears on the learner list.',
+      '🍎 iPhone and iPad: Safari doesn’t let websites install themselves, so “Show me” points at the right Safari button and walks you through the steps (updated for iOS 26, where Share is under ⋯).',
+      '⚙️ Save as an app is also in Account.',
+      '👆 On phones the language button is a big full-width row (“🌍 8 languages”), and the language list has larger buttons that are easy to tap.',
+    ],
+  },
+  {
     version: '1.13.2',
     date: '2026-11-29',
     title: 'Clearer passkey sign-in',

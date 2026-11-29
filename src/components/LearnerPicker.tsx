@@ -15,6 +15,7 @@ import { medal } from '../lib/ranks'
 import { gradeFor } from '../lib/levelGuide'
 import { HelpGuide } from './HelpGuide'
 import { Feedback } from './Feedback'
+import { promptInstall, useInstallPrompt } from '../lib/installPrompt'
 import { SubjectSwitch } from './practice/SubjectSwitch'
 import { LinkDevicePanel } from './Devices'
 import { stageName } from '../lib/curriculum'
@@ -53,6 +54,7 @@ export default function LearnerPicker(p: Props) {
   const albumLearner = album ? p.learners.find((x) => x.id === album.id) : undefined
   const [help, setHelp] = useState(false)
   const [feedback, setFeedback] = useState(false)
+  const install = useInstallPrompt()
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-3xl flex-col px-4 py-8">
@@ -67,6 +69,7 @@ export default function LearnerPicker(p: Props) {
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" className="chip" onClick={() => setHelp(true)}>❓ Help</button>
           <button type="button" className="chip" onClick={() => setFeedback(true)}>💬 Feedback</button>
+          {install.canPrompt && <button type="button" className="chip border-indigo-300 text-indigo-800" onClick={() => void promptInstall()}>📲 Install app</button>}
           {p.onAdmin && <button type="button" className="chip" onClick={p.onAdmin}>📊 Admin</button>}
           <button type="button" className="chip" onClick={p.onAccount}>⚙️ Account</button>
           <button type="button" className="chip" onClick={p.onSignOut}>🚪 Sign out</button>

@@ -2,6 +2,22 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.13.3 — 2026-11-29
+Install as an app. No database update.
+- **Real install prompt** (`src/lib/installPrompt.ts`): `beforeinstallprompt` is caught at startup in
+  `main.tsx` (it fires once, often before the sign-in card is on screen, so the old component-level
+  listener usually missed it). Install buttons call `prompt()` and read `userChoice`; `appinstalled`
+  shows "✓ installed". Chromium only (Android, Windows, macOS, ChromeOS), when the browser judges
+  the app installable and it isn't installed yet.
+- **Safari** has no install API (iOS, iPadOS, macOS): "Show me" opens a step-by-step guide with a
+  bouncing pointer at Safari's own button (iOS 26: ⋯ at the bottom right, then Share; earlier iPhone:
+  Share at the bottom; iPad: Share at the top right). New iOS 26 steps ("Open as Web App").
+- Install card also in Account; "📲 Install app" chip on the learner list when the prompt is ready.
+- **Language button on phones** (`SubjectSwitch`): below 640 px wide, Reading and Spelling share a row
+  and the Languages button is its own full-width row (56 px tall, flag, name, level and a
+  "🌍 8 languages ▾" pill). All subject buttons are at least 48 px tall; language choices in the list
+  are 56 px tall with bigger names and a bigger ✕.
+
 ## 1.13.2 — 2026-11-29
 Sign-in wording. No database update.
 - **Passkey wording** (`src/lib/passkeyWords.ts`): the saved thing is called a passkey; the unlock is
