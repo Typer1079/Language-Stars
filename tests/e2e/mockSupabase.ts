@@ -44,6 +44,9 @@ export interface MockState {
   /** The family goal (database update 021); `familyGoals: false` acts like an older database. */
   family?: { title: string; target: number; progress: number } | null
   familyGoals?: boolean
+  /** Feedback sent (database update 022) and the admin's email alert settings. */
+  feedback: Record<string, unknown>[]
+  alerts: { to_email: string | null; has_key: boolean; on_signup: boolean; on_feedback: boolean; tests: number }
   /** Act like the database before update 019: "insert or update" on learner_subjects is refused. */
   upsertDenied?: boolean
   /** Rows in the subjects table (all subjects after update 017; none before 015). */
@@ -87,7 +90,7 @@ const strong = (route: Route) => {
 }
 
 export async function mockSupabase(page: Page, init: Partial<MockState> = {}): Promise<MockState> {
-  const state: MockState = { learners: [], rounds: [], problems: [], patches: 0, signups: 0, levelUpserts: 0, levelRowsTable: true, subjects: ['reading', 'spanish', 'spelling', 'french', 'portuguese', 'tagalog', 'japanese', 'korean', 'mandarin', 'farsi'], extraLevels: {}, admin: false, rpcCalls: [], users: [], terms: TERMS_VERSION, ...init }
+  const state: MockState = { learners: [], rounds: [], problems: [], patches: 0, signups: 0, levelUpserts: 0, levelRowsTable: true, subjects: ['reading', 'spanish', 'spelling', 'french', 'portuguese', 'tagalog', 'japanese', 'korean', 'mandarin', 'farsi'], extraLevels: {}, admin: false, rpcCalls: [], users: [], terms: TERMS_VERSION, feedback: [], alerts: { to_email: null, has_key: false, on_signup: true, on_feedback: true, tests: 0 }, ...init }
   await page.route(`${SUPABASE_URL}/**`, async (route) => {
     const req = route.request()
     const url = new URL(req.url())
@@ -210,6 +213,27 @@ export async function mockSupabase(page: Page, init: Partial<MockState> = {}): P
         case 'family_goal':
           if (state.familyGoals === false) return json({ code: 'PGRST202', message: 'Could not find the function public.family_goal' }, 404)
           return json(state.family ?? null)
+        case 'submit_feedback': {
+          const f = body.f
+          state.feedback.unshift({ id: `f${state.feedback.length + 1}`, kind: f.kind, message: f.message, spoken: f.spoken, reply_to: f.reply ? 'parent@example.com' : null,
+            page: f.page, device: f.device, app_version: f.app_version, created_at: new Date().toISOString(), read_at: null, user: 'abc123' })
+          return json(true)
+        }
+        case 'admin_feedback': return json(state.feedback.filter((f) => body?.include_read || !f.read_at))
+        case 'admin_mark_feedback': {
+          for (const f of state.feedback) if ((body.ids as string[]).includes(f.id as string)) f.read_at = body.is_read ? new Date().toISOString() : null
+          return json(body.ids.length)
+        }
+        case 'admin_alert_settings': {
+          const a = state.alerts
+          const recent = Array.from({ length: a.tests }, () => ({ kind: 'test', subject: 'Language Stars: test email', created_at: new Date().toISOString(), status: 200, error: null, pending: false }))
+          return json({ to_email: a.to_email, has_key: a.has_key, from_email: 'Language Stars <onboarding@resend.dev>', on_signup: a.on_signup, on_feedback: a.on_feedback, recent })
+        }
+        case 'admin_set_alerts':
+          if (body.resend_key && !/^re_/.test(body.resend_key)) return json({ code: '22023', message: 'A Resend API key starts with re_ (copy it from resend.com -> API Keys).' }, 400)
+          Object.assign(state.alerts, { to_email: body.to_email || null, on_signup: body.on_signup, on_feedback: body.on_feedback, has_key: body.resend_key === null ? state.alerts.has_key : Boolean(body.resend_key) })
+          return json(null)
+        case 'admin_test_alert': state.alerts.tests += 1; return json(null)
         case 'set_family_goal':
           state.family = body.goal_title ? { title: body.goal_title, target: body.goal_target, progress: 0 } : null
           return json(state.family)
@@ -252,7 +276,9 @@ window.__rec = null;
 window.__aborts = 0;
 window.__recs = 0;
 class FakeRec { constructor(){ this.lang='en-US'; window.__rec=this; window.__recs++; this.running=false; this.results=[] }
-  start(){ if(this.running) throw new DOMException('already started', 'InvalidStateError'); this.running=true; this.results=[]; setTimeout(()=>this.onstart&&this.onstart(),10) }
+  start(){ if(this.running) throw new DOMException('already started', 'InvalidStateError'); this.running=true; this.results=[];
+    if ((window.__noLangs||[]).includes(this.lang)) { setTimeout(()=>{ this.running=false; this.onerror&&this.onerror({error:'service-not-allowed'}); this.onend&&this.onend() },10); return }
+    setTimeout(()=>this.onstart&&this.onstart(),10) }
   stop(){ if(!this.running) return; this.running=false; setTimeout(()=>this.onend&&this.onend(),10) }
   abort(){ window.__aborts++; this.stop() } }
 window.SpeechRecognition = FakeRec;

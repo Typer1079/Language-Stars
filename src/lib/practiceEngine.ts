@@ -20,6 +20,14 @@ export type Pace = 'guided' | 'brisk'
 // iPhone/iPad can't listen while speaking, so the mic pauses for the coach there.
 // Elsewhere it stays on (the coach's own voice is ignored), which makes the hand-back instant.
 const IOS = IS_IOS
+
+/**
+ * Speech languages this browser said it can't listen in ("service-not-allowed" for that language only:
+ * Safari has no Tagalog or Farsi). Those subjects listen in English instead, for the rest of the visit.
+ */
+const UNSUPPORTED_SPEECH = new Set<string>()
+/** For tests. */
+export function resetSpeechFallbacks() { UNSUPPORTED_SPEECH.clear() }
 export type MicState = 'idle' | 'listening' | 'warming'
 
 export interface EngineHooks {
@@ -514,7 +522,7 @@ export class PracticeEngine {
   private matches(heard: string, it: PracticeItem): boolean {
     const e = it.spanish
     if (!this.lang || !e) return isWordMatch(heard, it.target)
-    return isLanguageAnswer(heard, it, it.level ? levelItems(it.level, this.mode) : [], this.lang)
+    return isLanguageAnswer(heard, it, it.level ? levelItems(it.level, this.mode) : [], this.lang, UNSUPPORTED_SPEECH.has(subject(this.mode).speechLang))
   }
 
   /** How the coach addresses the learner: usually by name; kid nicknames only in Reading mode. */
@@ -714,6 +722,15 @@ export class PracticeEngine {
       }
     }
     r.onerror = (e) => {
+      // The microphone works but this language doesn't (Safari can't listen in Tagalog or Farsi):
+      // listen in English and compare how it sounds, instead of calling the microphone blocked.
+      if (e.error === 'service-not-allowed' && this.lang && r.lang !== 'en-US' && !UNSUPPORTED_SPEECH.has(r.lang)) {
+        UNSUPPORTED_SPEECH.add(r.lang)
+        this.hooks.log('MIC_LANG', `${r.lang} not available here, listening in English`)
+        this.hooks.feedback(`Say "${this.item?.spanish?.en ?? ''}" in ${this.lang.name}!`,
+          `This browser can’t listen in ${this.lang.name}, so Iris listens in English. Say it slowly and clearly.`, 'listening')
+        return // onend starts listening again in English
+      }
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
         this.listening = false
         this.hooks.mic('idle')
@@ -750,7 +767,8 @@ export class PracticeEngine {
     const r = this.ensureRecognition()
     if (!r || this.coachSpeaking || !this.listening || this.paused || this.solved) return
     // US Spanish recognition is more forgiving of an American accent than Spain's.
-    const lang = subject(this.mode).speechLang
+    const want = subject(this.mode).speechLang
+    const lang = UNSUPPORTED_SPEECH.has(want) ? 'en-US' : want
     if (this.recActive) {
       if (r.lang === lang) {
         // Already listening: just ignore anything said before this turn.

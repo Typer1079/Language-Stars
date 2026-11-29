@@ -14,6 +14,7 @@ import { availableSubjects, avatarsAvailable, myRanks } from '../lib/learnersApi
 import { medal } from '../lib/ranks'
 import { gradeFor } from '../lib/levelGuide'
 import { HelpGuide } from './HelpGuide'
+import { Feedback } from './Feedback'
 import { SubjectSwitch } from './practice/SubjectSwitch'
 import { LinkDevicePanel } from './Devices'
 import { stageName } from '../lib/curriculum'
@@ -51,6 +52,7 @@ export default function LearnerPicker(p: Props) {
   const [album, setAlbum] = useState<{ id: string; tab: AlbumTab } | null>(null)
   const albumLearner = album ? p.learners.find((x) => x.id === album.id) : undefined
   const [help, setHelp] = useState(false)
+  const [feedback, setFeedback] = useState(false)
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-3xl flex-col px-4 py-8">
@@ -64,6 +66,7 @@ export default function LearnerPicker(p: Props) {
         </div>
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" className="chip" onClick={() => setHelp(true)}>❓ Help</button>
+          <button type="button" className="chip" onClick={() => setFeedback(true)}>💬 Feedback</button>
           {p.onAdmin && <button type="button" className="chip" onClick={p.onAdmin}>📊 Admin</button>}
           <button type="button" className="chip" onClick={p.onAccount}>⚙️ Account</button>
           <button type="button" className="chip" onClick={p.onSignOut}>🚪 Sign out</button>
@@ -102,6 +105,7 @@ export default function LearnerPicker(p: Props) {
       </div>
 
       {help && <HelpGuide onClose={() => setHelp(false)} />}
+      {feedback && <Feedback page="learner list" onClose={() => setFeedback(false)} />}
       {viewing && <ProgressView learner={viewing} parentView onClose={() => setViewing(null)} />}
       {albumLearner && album && (
         <Album learner={albumLearner} start={album.tab} onChange={p.onQuickChange} onClose={() => setAlbum(null)}

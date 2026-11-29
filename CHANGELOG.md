@@ -2,6 +2,30 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.12.0 — 2026-11-29
+Feedback and email alerts. **Database update 022** (feedback, email alerts).
+- **Feedback** (`Feedback.tsx`, `src/lib/feedback.ts`, `src/lib/dictation.ts`): kind (idea, problem,
+  praise, question), text typed or dictated with 🎤 Speak (browser speech recognition, continuous on
+  desktop, restarted per phrase on iPhone, 3-minute cap), optional "email me back". Opened from the
+  learner list, Help and the practice ⋯ menu. `submit_feedback()` (10 an hour per sign-in); the reply
+  address is read from the sign-in, never from the app, and never for linked learner devices.
+- **Email alerts**: Postgres triggers on `auth.users` (new non-anonymous accounts) and `feedback` queue
+  an email through Resend with `pg_net` (no server or edge function). Address, Resend API key and on/off
+  switches are set in Admin → Email alerts and kept in a private schema (`private.alert_settings`; the key
+  is never sent back). At most 60 alerts an hour. Feedback emails use the sender as Reply-To. The admin
+  card shows the last 10 emails with Resend's response and has a "Send test email" button. A failed email
+  never blocks a sign-up or feedback.
+- **Admin**: 💬 Feedback list (new / read, reply link) and ✉️ Email alerts sections.
+- **Fix (problem reports, Safari Tagalog)**: `service-not-allowed` for a language Safari can't listen in
+  (Tagalog `fil-PH`, Farsi `fa-IR`) was treated as a blocked microphone. The engine now retries that
+  subject in `en-US` for the rest of the visit (`MIC_LANG` in the log) and compares the English
+  transcript by sound (`isLanguageAnswer(…, englishLetters)`: Spanish-style sound key, then the
+  consonant outline, "pocky you sap" = "pakiusap"; answers under 4 letters must be a word on their own).
+  If English is refused too, it is a real blocked microphone as before.
+- **Fix (problem report, Reading "tan van")**: inside phrases, short words now get the same
+  sound-alike forgiveness as single words: the CVC sound-alike list, a vowel slip (ten / tan), p / t / k
+  at the start ("can van"), and digits ("10 van").
+
 ## 1.11.0 — 2026-11-29
 Gamification phase 3. **Database update 021** (family goals).
 - **Star map** (`src/lib/starmap.ts`, `StarMap.tsx`): per subject, a constellation per 10 levels (The

@@ -12,6 +12,17 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.12.0',
+    date: '2026-11-29',
+    title: 'Tell us what you think',
+    items: [
+      '💬 Send feedback from the learner list, from Help, or from the ⋯ menu while practicing. Type it, or tap 🎤 Speak and just say it.',
+      '📧 Tick “You can email me back” and we can answer you by email.',
+      '🇵🇭 Tagalog and 🇮🇷 Farsi now work in Safari (Mac, iPhone and iPad): Safari can’t listen in those languages, so Iris listens in English and checks how it sounds, instead of saying the microphone is off.',
+      '📖 Reading: two-word items like “tan van” are easier to get when the phone writes a near-sounding word (“can van”, “ten van”).',
+    ],
+  },
+  {
     version: '1.11.0',
     date: '2026-11-29',
     title: 'Fill your sky!',

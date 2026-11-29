@@ -4,6 +4,7 @@ import { CHALLENGE_JUMP, CHALLENGE_PASS, CHALLENGE_SIZE, LEVEL_UP_AT, MOVE_DOWN_
 import type { Mode } from '../lib/types'
 import { SUBJECTS, subject } from '../lib/subjects'
 import { RELEASE_NOTES } from '../lib/releaseNotes'
+import { Feedback } from './Feedback'
 
 type Tab = Mode | 'rules' | 'news'
 
@@ -16,11 +17,13 @@ const TABS: { id: Tab; label: string }[] = [
 /** Plain-language help: exactly how levels, stars, ranks and the Spelling Bee work, and what every level range means. */
 export function HelpGuide({ onClose, start = 'rules', highlight }: { onClose: () => void; start?: Tab; highlight?: { mode: Mode; level: number } }) {
   const [tab, setTab] = useState<Tab>(start)
+  const [feedback, setFeedback] = useState(false)
   useEffect(() => {
+    if (feedback) return // Escape closes the feedback box first
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [onClose, feedback])
 
   const stretch = STRETCH_STEPS.map((s) => `+${s}`).join(', ')
   return (
@@ -29,7 +32,10 @@ export function HelpGuide({ onClose, start = 'rules', highlight }: { onClose: ()
       <div className="mx-auto w-full max-w-3xl rounded-3xl border-4 border-indigo-100 bg-white p-4 shadow-2xl sm:p-6">
         <div className="mb-3 flex items-center justify-between gap-2">
           <h2 id="help-title" className="font-kids text-2xl font-bold">❓ How Language Stars works</h2>
-          <button type="button" className="btn-secondary btn-sm" onClick={onClose}>Close</button>
+          <div className="flex gap-2">
+            <button type="button" className="btn-secondary btn-sm" onClick={() => setFeedback(true)}>💬 Feedback</button>
+            <button type="button" className="btn-secondary btn-sm" onClick={onClose}>Close</button>
+          </div>
         </div>
         <div className="-mx-1 mb-4 flex gap-1.5 overflow-x-auto px-1 pb-1" role="tablist">
           {TABS.map((t) => (
@@ -80,6 +86,11 @@ export function HelpGuide({ onClose, start = 'rules', highlight }: { onClose: ()
               <li><b>Scenes:</b> backgrounds for your sticker wall, unlocked by collecting. 🖨️ Print turns your wall into a poster.</li>
               <li><b>Family goal:</b> a parent picks a reward and how many stars it takes. Every star anyone in the family earns counts. On the parent’s screen, stickers can also be given to a brother or sister.</li>
             </Section>
+            <Section title="💬 Feedback">
+              <li>Tap <b>💬 Feedback</b> (on the learner list, at the top of Help, or in the ⋯ menu while practicing). Type your message, or tap <b>🎤 Speak</b> and say it.</li>
+              <li>Tick “You can email me back” if you’d like an answer by email.</li>
+              <li>Safari can’t listen in Tagalog or Farsi, so in Safari Iris listens in English and checks how it sounds. Chrome listens in the language itself.</li>
+            </Section>
             <Section title="🧠 Meaning questions (Reading)">
               <li>From Level 31, after every other phrase or sentence, Iris asks what it means (3 choices).</li>
               <li>From Level 56, every word and sentence gets a meaning question.</li>
@@ -123,6 +134,7 @@ export function HelpGuide({ onClose, start = 'rules', highlight }: { onClose: ()
           Version {__APP_VERSION__} · <a className="underline" href="#/support">Support</a> · <a className="underline" href="#/privacy">Privacy</a> · <a className="underline" href="#/terms">Terms</a>
         </p>
       </div>
+      {feedback && <Feedback page={highlight ? `practice · ${highlight.mode} L${highlight.level}` : 'help'} onClose={() => setFeedback(false)} />}
     </div>
   )
 }

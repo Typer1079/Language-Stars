@@ -121,8 +121,27 @@ function stem(w: string): string {
   return w
 }
 
+const DIGIT_WORD = new Map(Object.entries(SMALL).filter(([w]) => w !== 'oh').map(([w, n]) => [String(n), w]))
+const STOP_SOUNDS = new Set(['p', 't', 'k', 'c'])
+
+/**
+ * Short words inside a phrase the phone writes as a near-sounding word: "can van" / "pan van" / "10 van"
+ * for "tan van". Same as single words get: the sound-alike list, a vowel slip (ten / tan), and the
+ * stop sounds p, t and k, which speech-to-text mixes up at the start of a short word.
+ */
+function shortSoundAlike(a: string, b: string): boolean {
+  a = DIGIT_WORD.get(a) ?? a
+  b = DIGIT_WORD.get(b) ?? b
+  if (a === b) return true
+  if (a.length !== 3 || b.length !== 3 || !/^[a-z]{3}$/.test(a) || !/^[a-z]{3}$/.test(b)) return false
+  if (SHORT_WORD_SOUNDALIKES[a]?.includes(b) || SHORT_WORD_SOUNDALIKES[b]?.includes(a)) return true
+  if (a[0] === b[0] && a[2] === b[2] && !/[aeiou]/.test(a[0])) return true
+  return a.slice(1) === b.slice(1) && STOP_SOUNDS.has(a[0]) && STOP_SOUNDS.has(b[0])
+}
+
 function sameWord(a: string, b: string): boolean {
   if (a === b || stem(a) === stem(b)) return true
+  if (shortSoundAlike(a, b)) return true
   const [s, l] = a.length <= b.length ? [a, b] : [b, a]
   if (s.length >= 4 && l.startsWith(s) && l.length - s.length <= 3) return true
   if (SAME_SOUND.get(a) === b || SAME_SOUND.get(b) === a) return true
