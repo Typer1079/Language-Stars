@@ -28,6 +28,16 @@ const IOS = IS_IOS
 const UNSUPPORTED_SPEECH = new Set<string>()
 /** For tests. */
 export function resetSpeechFallbacks() { UNSUPPORTED_SPEECH.clear() }
+/**
+ * What to listen in when a language isn't available: Philippine English first for Tagalog (closer
+ * to how Tagalog sounds), then US English.
+ */
+const NEXT_SPEECH: Record<string, string> = { 'fil-PH': 'en-PH', 'tl-PH': 'en-PH', 'en-PH': 'en-US' }
+export function listeningLang(want: string): string {
+  let lang = want
+  for (let i = 0; i < 4 && UNSUPPORTED_SPEECH.has(lang); i++) lang = NEXT_SPEECH[lang] ?? 'en-US'
+  return lang
+}
 export type MicState = 'idle' | 'listening' | 'warming'
 
 export interface EngineHooks {
@@ -59,6 +69,11 @@ export interface EngineHooks {
    * several tries that came close: offer "I said it" so the learner isn't stuck.
    */
   selfCheck?(on: boolean): void
+  /**
+   * Microphone trouble worth helping with: busy (another app has it), nostart (won't turn on),
+   * quiet (on, but nothing is heard). Each is raised once per practice session.
+   */
+  micTrouble?(kind: 'busy' | 'nostart' | 'quiet'): void
 }
 
 const LISTEN_MS = 5200
@@ -111,6 +126,9 @@ export class PracticeEngine {
   private englishTries = 0
   /** When "audio-capture" errors happened (the microphone is busy elsewhere). */
   private captureErrors: number[] = []
+  /** "no-speech" endings in a row without hearing anything. */
+  private quietEnds = 0
+  private troubleShown = new Set<string>()
   private holdMode = false
   private holding = false
   private releaseTimer: ReturnType<typeof setTimeout> | undefined
@@ -341,6 +359,13 @@ export class PracticeEngine {
     this.heardSoFar = ''
     this.hooks.spelling?.([])
     this.listenWindow(this.listenMs)
+  }
+
+  private trouble(kind: 'busy' | 'nostart' | 'quiet') {
+    if (this.troubleShown.has(kind)) return
+    this.troubleShown.add(kind)
+    this.hooks.log('MIC_HELP', kind)
+    this.hooks.micTrouble?.(kind)
   }
 
   /** "I said it": the learner says they said it (English listening can't hear this language well). Counts as helped. */
@@ -757,6 +782,7 @@ export class PracticeEngine {
     r.onresult = (event) => {
       this.seenResults = event.results.length
       this.langResults = true
+      this.quietEnds = 0
       if (!this.listening || this.coachSpeaking || this.solved || this.paused || !this.item) return
       if (Date.now() - this.lastCoachEnd < 450) return // the coach's own voice echoing
       // Only speech from this word's turn (the microphone stays on between words).
@@ -840,6 +866,10 @@ export class PracticeEngine {
         this.hooks.micBlocked?.(e.error === 'service-not-allowed' && IS_IOS ? 'dictation' : 'blocked')
       }
       this.hooks.log('MIC_ERR', e.error)
+      if (e.error === 'no-speech' && this.listening) {
+        this.quietEnds += 1
+        if (this.quietEnds >= 3) this.trouble('quiet')
+      }
       // "audio-capture": the microphone is busy (a call, another app, or the Home Screen app lost it).
       // Restarting over and over doesn't help: stop after the second time in a minute and say so.
       if (e.error === 'audio-capture') {
@@ -851,6 +881,7 @@ export class PracticeEngine {
           clearTimeout(this.turnTimer)
           this.hooks.mic('idle', 'Tap to listen')
           const standalone = IS_IOS && ((navigator as Navigator & { standalone?: boolean }).standalone === true || window.matchMedia?.('(display-mode: standalone)').matches)
+          this.trouble('busy')
           this.hooks.feedback('The microphone is busy', standalone
             ? 'Another app or a call may be using it. Tap 🎤 to try again. If it keeps happening, close the app (swipe it away) and open it again, or use it in Safari.'
             : 'Another app or a call may be using it. Close that, then tap 🎤 to try again.', 'neutral')
@@ -884,7 +915,8 @@ export class PracticeEngine {
   private languageUnavailable(r: RecognitionLike, why: string) {
     if (!this.lang || UNSUPPORTED_SPEECH.has(r.lang)) return
     UNSUPPORTED_SPEECH.add(r.lang)
-    this.hooks.log('MIC_LANG', `${r.lang} not available here (${why}), listening in English`)
+    this.silentSpeech = 0 // give the next language its own 3 tries
+    this.hooks.log('MIC_LANG', `${r.lang} not available here (${why}), listening in ${listeningLang(r.lang)}`)
     this.hooks.feedback(`Say "${this.item?.spanish?.en ?? ''}" in ${this.lang.name}!`,
       `This browser can’t listen in ${this.lang.name}, so Iris listens in English. Say it slowly and clearly.`, 'listening')
     try { r.stop() } catch { /* already stopped */ } // onend starts it again in English
@@ -896,7 +928,7 @@ export class PracticeEngine {
     if (!r || this.coachSpeaking || !this.listening || this.paused || this.solved) return
     // US Spanish recognition is more forgiving of an American accent than Spain's.
     const want = subject(this.mode).speechLang
-    const lang = UNSUPPORTED_SPEECH.has(want) ? 'en-US' : want
+    const lang = listeningLang(want)
     if (this.recActive) {
       if (r.lang === lang) {
         // Already listening: just ignore anything said before this turn.
@@ -943,6 +975,7 @@ export class PracticeEngine {
         this.listening = false
         this.hooks.mic('idle', 'Tap to listen')
         this.hooks.feedback('Tap 🎤 to turn on the microphone', 'The phone needs a tap to start listening.', 'neutral')
+        if (this.noStartCount >= 2) this.trouble('nostart')
       }, 2500)
     } catch (err) {
       if (err instanceof DOMException && err.name === 'InvalidStateError') {

@@ -2,6 +2,19 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.15.4 — 2026-11-29
+No database update.
+- **Microphone help** (`MicHelp` reasons `busy`, `nostart`, `quiet`, `noisy`, via the new engine hook
+  `micTrouble`, each once per session, logged `MIC_HELP`): busy = "audio-capture" twice in a minute;
+  nostart = the microphone didn't start after 2 tries; quiet = 3 "no-speech" endings in a row with
+  nothing heard; noisy = "More tips" on the other-voices banner. Each lists what to change (device
+  settings, distance, covered mic, quieter room, Dictation on, close and reopen the Home Screen app;
+  iPhone language tip) with "🎤 Ask for the microphone again" (`getUserMedia`, then listens), Reload,
+  and for noisy rooms "Turn on Hold to talk".
+- **Tagalog listening fallback** (`listeningLang`): fil-PH → en-PH → en-US (each tried once when the
+  browser refuses), so iPhones use Philippine English first. Silent-language detection restarts its
+  count for each fallback.
+
 ## 1.15.3 — 2026-11-29
 Problem reports of Nov 29, 7:07 PM. No database update.
 - **Tagalog / Farsi through English (Safari)**: `englishSoundScore` falls back to word-by-word matching

@@ -659,7 +659,7 @@ test('a language the browser can’t listen in falls back to English listening i
     await page.evaluate((w) => (window as unknown as { __say: (t: string) => boolean }).__say(w), answer)
     return state.learners[0].lifetime_stars
   }, { timeout: 15000, intervals: [700] }).toBeGreaterThan(20)
-  expect(await page.evaluate(() => (window as unknown as { __rec: { lang: string } }).__rec.lang)).toBe('en-US')
+  expect(await page.evaluate(() => (window as unknown as { __rec: { lang: string } }).__rec.lang)).toBe('en-PH')
   await expect(page.getByText(/Microphone is off/)).toHaveCount(0)
   expect(state.problems.filter((p) => p.kind === 'mic')).toHaveLength(0)
 })
@@ -756,7 +756,7 @@ for (const how of ['language-not-supported', 'silent'] as const) {
       await page.evaluate((w) => (window as unknown as { __say: (t: string) => boolean }).__say(w), answer)
       return state.learners[0].lifetime_stars
     }, { timeout: 15000, intervals: [700] }).toBeGreaterThan(20)
-    expect(await page.evaluate(() => (window as unknown as { __rec: { lang: string } }).__rec.lang)).toBe('en-US')
+    expect(await page.evaluate(() => (window as unknown as { __rec: { lang: string } }).__rec.lang)).toBe('en-PH')
   })
 }
 
@@ -1043,7 +1043,7 @@ test('Tagalog through English listening: after 3 close tries, “I said it” mo
   await signIn(page)
   await page.getByRole('button', { name: 'Play as Ethan' }).click()
   await page.getByRole('button', { name: /Listen|Start/ }).first().click()
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __rec?: { lang: string; running: boolean } }).__rec?.running && (window as unknown as { __rec: { lang: string } }).__rec.lang)).toBe('en-US')
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __rec?: { lang: string; running: boolean } }).__rec?.running && (window as unknown as { __rec: { lang: string } }).__rec.lang)).toBe('en-PH')
   const offer = page.getByRole('button', { name: '🗣️ I said it' })
   await expect.poll(async () => {
     await page.evaluate(() => (window as unknown as { __say: (t: string) => boolean }).__say('zebra'))
@@ -1061,7 +1061,48 @@ test('a busy microphone (“audio-capture” twice) stops retrying and says what
   const fail = () => page.evaluate(() => (window as unknown as { __micError: (c: string) => boolean }).__micError('audio-capture'))
   await expect.poll(fail).toBe(true)
   await expect.poll(fail, { timeout: 5000 }).toBe(true)
-  await expect(page.getByText('The microphone is busy')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'The microphone is busy' })).toBeVisible()
+  await expect(page.getByRole('dialog')).toContainText('Ask for the microphone again')
   await page.waitForTimeout(800)
   expect(await page.evaluate(() => (window as unknown as { __rec: { running: boolean } }).__rec.running)).toBe(false)
+})
+
+test('if Philippine English isn’t available either, Tagalog listens in US English', async ({ page }) => {
+  await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', mode: 'tagalog' })] })
+  await page.addInitScript(() => { (window as unknown as { __noLangs: string[] }).__noLangs = ['fil-PH', 'en-PH'] })
+  await signIn(page)
+  await page.getByRole('button', { name: 'Play as Ethan' }).click()
+  await page.getByRole('button', { name: /Listen|Start/ }).first().click()
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __rec?: { lang: string; running: boolean } }).__rec?.running && (window as unknown as { __rec: { lang: string } }).__rec.lang)).toBe('en-US')
+})
+
+test('a microphone that is on but hears nothing (3 silent tries) opens “Iris can’t hear you” tips', async ({ page }) => {
+  await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan' })] })
+  await signIn(page)
+  await page.getByRole('button', { name: 'Play as Ethan' }).click()
+  await page.getByRole('button', { name: /Listen|Start/ }).first().click()
+  for (let i = 0; i < 3; i++) {
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __micError: (c: string) => boolean }).__micError('no-speech')), { timeout: 5000 }).toBe(true)
+  }
+  const help = page.getByRole('dialog', { name: 'Iris can’t hear you' })
+  await expect(help).toContainText('forearm’s length')
+  await expect(help.getByRole('button', { name: '🎤 Ask for the microphone again' })).toBeVisible()
+  await help.getByRole('button', { name: 'Got it' }).click()
+  await expect(help).toBeHidden()
+})
+
+test('noisy room: “More tips” explains what to change and can turn on Hold to talk', async ({ page }) => {
+  await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan' })] })
+  await signIn(page)
+  await page.getByRole('button', { name: 'Play as Ethan' }).click()
+  await page.getByRole('button', { name: /Listen|Start/ }).first().click()
+  await expect.poll(async () => {
+    await page.evaluate(() => (window as unknown as { __say: (t: string) => boolean }).__say('mom said we are going to the store after lunch today okay'))
+    return page.getByText(/Other people are talking nearby/).count()
+  }, { timeout: 10000, intervals: [600] }).toBeGreaterThan(0)
+  await page.getByRole('button', { name: 'More tips' }).click()
+  const help = page.getByRole('dialog', { name: 'It’s noisy here' })
+  await expect(help).toContainText('Turn down the TV')
+  await help.getByRole('button', { name: '🗣️ Turn on Hold to talk' }).click()
+  await expect(page.getByTestId('hold-to-talk')).toBeVisible()
 })

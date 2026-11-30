@@ -14,7 +14,7 @@ import { useWideScreen } from '../lib/useWideScreen'
 import { ProgressView } from './Progress'
 import { HelpGuide } from './HelpGuide'
 import { Feedback } from './Feedback'
-import { MicHelp } from './MicHelp'
+import { MicHelp, type MicHelpReason } from './MicHelp'
 import { micBlocked } from '../lib/mic'
 import { gradeFor } from '../lib/levelGuide'
 import { setThemeChoice } from '../lib/theme'
@@ -103,7 +103,7 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
     void familyGoal().then((g) => { if (live && g) family.current = { goal: g, base: startLifetime.current } })
     return () => { live = false }
   }, [learner.id])
-  const [micHelp, setMicHelp] = useState<'blocked' | 'dictation' | null>(null)
+  const [micHelp, setMicHelp] = useState<MicHelpReason | null>(null)
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   // Spelling Bee: letters heard so far, a wrong spelling to show, help Iris gave, and typing.
   const [spelled, setSpelled] = useState<string[]>([])
@@ -564,6 +564,7 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
       showPhrase: () => setPhraseShown(true),
       noisy: () => { if (local.get('hold-to-talk-offer') !== 'no') setNoisyOffer(true) },
       selfCheck: (on) => setSelfCheck(on),
+      micTrouble: (kind) => setMicHelp((cur) => cur ?? kind),
       log,
     }, { holdToTalk: local.get('hold-to-talk') === '1' })
     engineRef.current = engine
@@ -755,7 +756,9 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
       {wide && <StickerCanvas stickers={learner.stickers} onMove={moveOne} layout={learner.rewards?.wall} />}
       <Confetti pieces={confetti} />
       {progressOpen && <ProgressView learner={learner} onClose={() => setProgressOpen(false)} />}
-      {micHelp && <MicHelp reason={micHelp} onClose={() => setMicHelp(null)} onGranted={() => { setMicHelp(null); log('MIC', 'allowed after help'); setTimeout(() => engineRef.current?.listenNow(), 300) }} />}
+      {micHelp && <MicHelp reason={micHelp} language={lang?.name} onClose={() => setMicHelp(null)}
+        onHoldToTalk={() => { setMicHelp(null); chooseHold(true) }}
+        onGranted={() => { setMicHelp(null); log('MIC', 'allowed after help'); setTimeout(() => engineRef.current?.listenNow(), 300) }} />}
       {wallOpen && <StickerWall learner={learner} onChange={onChange} onClose={() => setWallOpen(false)} />}
       {albumOpen && <Album learner={learner} start={albumOpen} onChange={(l) => { learnerRef.current = l; onChange(l) }} onClose={() => setAlbumOpen(null)} />}
       {feedbackOpen && <Feedback page={`practice · ${learner.mode} L${level}`} onClose={() => setFeedbackOpen(false)} />}
@@ -891,6 +894,7 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
               <div className="col-span-2 flex flex-wrap items-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950" role="status">
                 <span className="flex-1">🗣️ Other people are talking nearby. Want Iris to listen only while you hold the button?</span>
                 <button type="button" className="rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-bold text-white" onClick={() => chooseHold(true)}>Turn on Hold to talk</button>
+                <button type="button" className="text-xs font-bold text-amber-800 underline" onClick={() => setMicHelp('noisy')}>More tips</button>
                 <button type="button" className="text-xs font-bold text-amber-800 underline" onClick={() => { setNoisyOffer(false); local.set('hold-to-talk-offer', 'no') }}>No thanks</button>
               </div>
             )}

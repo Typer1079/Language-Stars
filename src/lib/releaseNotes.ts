@@ -12,6 +12,16 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.15.4',
+    date: '2026-11-29',
+    title: 'Help when the microphone struggles',
+    items: [
+      '🎤 When the microphone is busy, won’t turn on, or hears nothing, Iris now opens a short help screen with what to change and an “Ask for the microphone again” button.',
+      '🔊 When it’s noisy, “More tips” explains what helps and can turn on Hold to talk in one tap.',
+      '🇵🇭 On iPhone, Tagalog now listens with Philippine English before US English, which is closer to how Tagalog sounds.',
+    ],
+  },
+  {
     version: '1.15.3',
     date: '2026-11-29',
     title: 'Tagalog in Safari, and a busy microphone',
