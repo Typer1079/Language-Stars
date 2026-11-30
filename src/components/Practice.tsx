@@ -173,6 +173,8 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
   const [holdToTalk, setHoldToTalk] = useState(() => local.get('hold-to-talk') === '1')
   const [holding, setHolding] = useState(false)
   const [noisyOffer, setNoisyOffer] = useState(false)
+  // English listening for Tagalog / Farsi: after a few close tries, the learner can say "I said it".
+  const [selfCheck, setSelfCheck] = useState(false)
   const holdRef = useRef(holdToTalk)
   useEffect(() => { holdRef.current = holdToTalk }, [holdToTalk])
   const chooseHold = (on: boolean) => { setHoldToTalk(on); local.set('hold-to-talk', on ? '1' : '0'); setNoisyOffer(false); engineRef.current?.setHoldToTalk(on) }
@@ -561,6 +563,7 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
       },
       showPhrase: () => setPhraseShown(true),
       noisy: () => { if (local.get('hold-to-talk-offer') !== 'no') setNoisyOffer(true) },
+      selfCheck: (on) => setSelfCheck(on),
       log,
     }, { holdToTalk: local.get('hold-to-talk') === '1' })
     engineRef.current = engine
@@ -913,6 +916,12 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
               {lang && asks === 1 ? '🐢 Slower, please' : lang && asks >= 2 ? '🧩 Piece by piece' : '💬 Ask Iris'} <span className="hidden rounded-full bg-black/15 px-2 py-0.5 font-sans text-xs [@media(pointer:fine)]:inline">Space</span>
             </button>
             <button type="button" onClick={skip} className="rounded-2xl bg-slate-100 px-4 py-3.5 font-kids text-base font-bold text-slate-700 transition hover:bg-slate-200 active:scale-95 sm:text-lg">Next ➡️</button>
+            {selfCheck && (
+              <div className="col-span-2 flex flex-wrap items-center gap-2 rounded-2xl border border-violet-200 bg-violet-50 px-3 py-2 text-sm text-violet-950" role="status">
+                <span className="flex-1">This browser hears {lang?.name ?? 'this language'} through English, so it can miss it. Said it the way Iris does?</span>
+                <button type="button" className="rounded-xl bg-violet-600 px-3 py-2 text-sm font-bold text-white" onClick={() => engineRef.current?.selfCheck()}>🗣️ I said it</button>
+              </div>
+            )}
           </div>
         </section>
 

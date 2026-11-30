@@ -12,6 +12,16 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.15.3',
+    date: '2026-11-29',
+    title: 'Tagalog in Safari, and a busy microphone',
+    items: [
+      '🗣️ When Safari listens to Tagalog or Farsi through English and still misses it after 3 tries, an “I said it” button lets you move on (it counts like getting help from Iris).',
+      '🇵🇭 More of what Safari writes now counts, word by word (“my god dang … Gabby” for magandang gabi, “poem” for paalam).',
+      '🎤 If the microphone is busy (another app, a call, or the Home Screen app losing it), Iris stops retrying and says what to do instead of failing over and over.',
+    ],
+  },
+  {
     version: '1.15.2',
     date: '2026-11-29',
     title: 'A roomier language button',

@@ -77,8 +77,10 @@ export function reportProblem(p: ProblemDraft): void {
 /** App errors anywhere (not just on the practice screen). */
 export function watchForErrors() {
   const send = (msg: string, stack?: string) => {
-    // Ignore noise from browser extensions and cancelled loads.
+    // Ignore noise from browser extensions and cancelled loads, and "Script error." with no details:
+    // the browser hides errors from other sites' scripts (extensions, translators), so it can't be fixed.
     if (/ResizeObserver loop|extension:\/\/|AbortError|Load failed$/.test(msg + (stack ?? ''))) return
+    if (/^Script error\.?$/.test(msg.trim()) && (!stack || /^:0:0$|^undefined:0:0$/.test(stack.trim()))) return
     reportProblem({ kind: 'error', item: location.hash || location.pathname, detail: `${msg}${stack ? `\n${stack}` : ''}` })
   }
   window.addEventListener('error', (e) => send(e.message || String(e.error), e.error instanceof Error ? e.error.stack : `${e.filename}:${e.lineno}:${e.colno}`))

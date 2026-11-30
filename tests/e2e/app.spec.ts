@@ -1036,3 +1036,32 @@ test('once the microphone works, a browser that will ask again gets “always al
   await page.waitForTimeout(1500)
   await expect(page.getByTestId('mic-always-tip')).toHaveCount(0)
 })
+
+test('Tagalog through English listening: after 3 close tries, “I said it” moves on (counts as helped)', async ({ page }) => {
+  const state = await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', mode: 'tagalog', lifetime_stars: 20 })] })
+  await page.addInitScript(() => { (window as unknown as { __noLangs: string[] }).__noLangs = ['fil-PH'] })
+  await signIn(page)
+  await page.getByRole('button', { name: 'Play as Ethan' }).click()
+  await page.getByRole('button', { name: /Listen|Start/ }).first().click()
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __rec?: { lang: string; running: boolean } }).__rec?.running && (window as unknown as { __rec: { lang: string } }).__rec.lang)).toBe('en-US')
+  const offer = page.getByRole('button', { name: '🗣️ I said it' })
+  await expect.poll(async () => {
+    await page.evaluate(() => (window as unknown as { __say: (t: string) => boolean }).__say('zebra'))
+    return offer.count()
+  }, { timeout: 12000, intervals: [700] }).toBeGreaterThan(0)
+  await offer.click()
+  await expect.poll(() => state.learners[0].lifetime_stars).toBeGreaterThan(20)
+})
+
+test('a busy microphone (“audio-capture” twice) stops retrying and says what to do', async ({ page }) => {
+  await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan' })] })
+  await signIn(page)
+  await page.getByRole('button', { name: 'Play as Ethan' }).click()
+  await page.getByRole('button', { name: /Listen|Start/ }).first().click()
+  const fail = () => page.evaluate(() => (window as unknown as { __micError: (c: string) => boolean }).__micError('audio-capture'))
+  await expect.poll(fail).toBe(true)
+  await expect.poll(fail, { timeout: 5000 }).toBe(true)
+  await expect(page.getByText('The microphone is busy')).toBeVisible()
+  await page.waitForTimeout(800)
+  expect(await page.evaluate(() => (window as unknown as { __rec: { running: boolean } }).__rec.running)).toBe(false)
+})

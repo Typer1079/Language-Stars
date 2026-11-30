@@ -289,6 +289,7 @@ class FakeRec { constructor(){ this.lang='en-US'; window.__rec=this; window.__re
   stop(){ if(!this.running) return; this.running=false; setTimeout(()=>this.onend&&this.onend(),10) }
   abort(){ window.__aborts++; this.stop() } }
 window.SpeechRecognition = FakeRec;
+window.__micError = (code) => { const r = window.__rec; if (!r || !r.running) return false; r.running = false; r.onerror && r.onerror({ error: code }); r.onend && r.onend(); return true };
 window.__speechStart = () => { const r = window.__rec; if (r && r.running && r.onspeechstart) { r.onspeechstart(); return true } return false };
 window.__say = (t) => { const r = window.__rec; if (!(r && r.running && r.onresult)) return false; const res = [{ transcript: t }]; res.isFinal = true; r.results.push(res); r.onresult({ resultIndex: r.results.length - 1, results: r.results }); return true };
 `

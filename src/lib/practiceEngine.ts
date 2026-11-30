@@ -54,6 +54,11 @@ export interface EngineHooks {
   asks?(n: number): void
   /** Lots of other talking was heard: offer "hold to talk". */
   noisy?(): void
+  /**
+   * Listening in English for a language the browser can't hear (Safari: Tagalog, Farsi), after
+   * several tries that came close: offer "I said it" so the learner isn't stuck.
+   */
+  selfCheck?(on: boolean): void
 }
 
 const LISTEN_MS = 5200
@@ -102,6 +107,10 @@ export class PracticeEngine {
   private langResults = false
   /** "Hold to talk": the microphone only listens while the learner holds the button (noisy rooms). */
   private pauseMicTimer: ReturnType<typeof setTimeout> | undefined
+  /** Finished things heard for this item while listening in English for another language. */
+  private englishTries = 0
+  /** When "audio-capture" errors happened (the microphone is busy elsewhere). */
+  private captureErrors: number[] = []
   private holdMode = false
   private holding = false
   private releaseTimer: ReturnType<typeof setTimeout> | undefined
@@ -164,6 +173,8 @@ export class PracticeEngine {
     this.heardSoFar = ''
     this.typingMode = false
     this.asks = 0
+    this.englishTries = 0
+    this.hooks.selfCheck?.(false)
     this.hooks.soundHint?.(null)
     this.hooks.asks?.(0)
   }
@@ -330,6 +341,17 @@ export class PracticeEngine {
     this.heardSoFar = ''
     this.hooks.spelling?.([])
     this.listenWindow(this.listenMs)
+  }
+
+  /** "I said it": the learner says they said it (English listening can't hear this language well). Counts as helped. */
+  selfCheck() {
+    if (this.solved || !this.item) return
+    this.hooks.log('SELF_CHECK', 'used')
+    this.solved = true
+    this.usedCoach = true
+    this.stopAll()
+    this.hooks.selfCheck?.(false)
+    this.hooks.solved('(said it)', true)
   }
 
   /** Turn "hold to talk" on or off (noisy rooms: only listen while the button is held). */
@@ -782,6 +804,13 @@ export class PracticeEngine {
       }
       // Finished hearing something else: show what was heard, keep listening.
       if (event.results[event.results.length - 1]?.isFinal) {
+        if (this.lang && this.item.spanish && UNSUPPORTED_SPEECH.has(subject(this.mode).speechLang)) {
+          this.englishTries += 1
+          if (this.englishTries === 3) {
+            this.hooks.log('SELF_CHECK', 'offered')
+            this.hooks.selfCheck?.(true)
+          }
+        }
         const prompt = this.lang && this.item.spanish ? `Say "${this.item.spanish.en}" in ${this.lang.name}!` : `Say "${this.item.target}"!`
         const now = Date.now()
         const noisy = words(top) > words(this.item.target) + 4
@@ -811,6 +840,23 @@ export class PracticeEngine {
         this.hooks.micBlocked?.(e.error === 'service-not-allowed' && IS_IOS ? 'dictation' : 'blocked')
       }
       this.hooks.log('MIC_ERR', e.error)
+      // "audio-capture": the microphone is busy (a call, another app, or the Home Screen app lost it).
+      // Restarting over and over doesn't help: stop after the second time in a minute and say so.
+      if (e.error === 'audio-capture') {
+        const now = Date.now()
+        this.captureErrors = [...this.captureErrors.filter((t) => now - t < 60_000), now]
+        if (this.captureErrors.length >= 2) {
+          this.captureErrors = []
+          this.listening = false
+          clearTimeout(this.turnTimer)
+          this.hooks.mic('idle', 'Tap to listen')
+          const standalone = IS_IOS && ((navigator as Navigator & { standalone?: boolean }).standalone === true || window.matchMedia?.('(display-mode: standalone)').matches)
+          this.hooks.feedback('The microphone is busy', standalone
+            ? 'Another app or a call may be using it. Tap 🎤 to try again. If it keeps happening, close the app (swipe it away) and open it again, or use it in Safari.'
+            : 'Another app or a call may be using it. Close that, then tap 🎤 to try again.', 'neutral')
+          return
+        }
+      }
       // If the filtered microphone is the problem, the next restart uses the normal one.
       if (this.cleanTrack && !['no-speech', 'aborted', 'not-allowed', 'service-not-allowed'].includes(e.error)) {
         this.hooks.log('MIC_FILTER', `off (${e.error})`)

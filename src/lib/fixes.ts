@@ -30,6 +30,16 @@ export const KNOWN_FIXES: KnownFix[] = [
     match: (p) => p.kind === 'mic' && /service-not-allowed/.test(text(p)) && !SPEECHLESS.has(p.mode ?? ''),
   },
   {
+    id: 'script-error', version: null,
+    title: '“Script error.” with no details comes from another site’s script (an extension or translator), not the app; these aren’t reported any more',
+    match: (p) => p.kind === 'error' && /^Script error\.?(\s|$)/.test((p.detail ?? '').trim()) && !/\.(js|ts)x?:\d+/.test(p.detail ?? ''),
+  },
+  {
+    id: 'mic-needs-tap', version: null,
+    title: 'The phone needed a tap to start the microphone (normal on iPhone; the app shows “Tap 🎤”)',
+    match: (p) => p.kind === 'mic' && /MIC_NO_START/.test(text(p)) && !/MIC_ERR/.test(text(p)),
+  },
+  {
     id: 'portuguese-matching', version: '1.8.1',
     title: 'Portuguese answers matched more fairly (1.8.1 bug round)',
     match: (p) => p.mode === 'portuguese' && struggle(p.kind),
@@ -57,6 +67,16 @@ export const KNOWN_FIXES: KnownFix[] = [
   {
     id: 'english-letters-spans', version: '1.14.2',
     title: 'English listening for Tagalog/Farsi: stray words, English “r”, 0 for o (“put alarm” = paalam, “Poinciana” = pasensya na, “00” = oo)',
+    match: (p) => SPEECHLESS.has(p.mode ?? '') && (/Safari/.test(p.device ?? '') || /MIC_LANG/.test(text(p))) && struggle(p.kind),
+  },
+  {
+    id: 'audio-capture', version: '1.15.3',
+    title: 'Microphone busy (“audio-capture”, often in the iPhone Home Screen app): the app stops retrying and says what to do',
+    match: (p) => p.kind === 'mic' && /audio-capture/.test(text(p)),
+  },
+  {
+    id: 'english-letters-self-check', version: '1.15.3',
+    title: 'Tagalog/Farsi in Safari: word-by-word sound matching (“my god dang … Gabby” = magandang gabi) and an “I said it” button after 3 close tries',
     match: (p) => SPEECHLESS.has(p.mode ?? '') && (/Safari/.test(p.device ?? '') || /MIC_LANG/.test(text(p))) && struggle(p.kind),
   },
 ]

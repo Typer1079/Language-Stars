@@ -2,6 +2,20 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.15.3 — 2026-11-29
+Problem reports of Nov 29, 7:07 PM. No database update.
+- **Tagalog / Farsi through English (Safari)**: `englishSoundScore` falls back to word-by-word matching
+  (each answer word, in order, against a run of 1–3 heard words by consonant outline; slips allowed by
+  length; words under 3 letters must match exactly; score 0.15, the weakest). After 3 finished
+  non-matching results on an item, "🗣️ I said it" appears (`PracticeEngine.selfCheck()`, solved as
+  helped, logged `SELF_CHECK`).
+- **audio-capture** (microphone busy; seen in the iPhone Home Screen app after repeated `aborted`):
+  the second one within a minute stops the restart loop and shows "The microphone is busy" with what
+  to do (close and reopen the Home Screen app, or use Safari).
+- **"Script error."** with no file/line (another site's script) is no longer reported.
+- **Known fixes**: `script-error` and `mic-needs-tap` (not app bugs), `audio-capture` and
+  `english-letters-self-check` (1.15.3).
+
 ## 1.15.2 — 2026-11-29
 - **Subject buttons** (`SubjectSwitch`): the phone layout is used at every width. Reading and Spelling
   share the first row; the Languages button is a full-width second row (56 px, flag, full language
