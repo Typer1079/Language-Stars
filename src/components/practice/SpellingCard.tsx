@@ -35,6 +35,8 @@ export function SpellingCard(p: {
       const t = e.target as HTMLElement | null
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return
       if (!/^[a-zA-Z]$/.test(e.key)) return
+      // ⌘R, Ctrl+R, ⌘⇧R and other shortcuts belong to the browser.
+      if (e.metaKey || e.ctrlKey || e.altKey) return
       e.preventDefault()
       // Focusing the box switches to typing (its onFocus); then the letter goes in.
       box.current?.focus()

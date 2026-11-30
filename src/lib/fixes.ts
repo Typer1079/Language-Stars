@@ -54,6 +54,11 @@ export const KNOWN_FIXES: KnownFix[] = [
     title: 'English listening for Tagalog/Farsi forgives a dropped first sound (“Since Yana” = pasensya na)',
     match: (p) => SPEECHLESS.has(p.mode ?? '') && /MIC_LANG/.test(text(p)) && struggle(p.kind),
   },
+  {
+    id: 'english-letters-spans', version: '1.14.2',
+    title: 'English listening for Tagalog/Farsi: stray words, English “r”, 0 for o (“put alarm” = paalam, “Poinciana” = pasensya na, “00” = oo)',
+    match: (p) => SPEECHLESS.has(p.mode ?? '') && (/Safari/.test(p.device ?? '') || /MIC_LANG/.test(text(p))) && struggle(p.kind),
+  },
 ]
 
 /** "1.9.0 (build 63 · …)" → [1, 9, 0]; missing → [0, 0, 0]. */

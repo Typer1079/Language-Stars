@@ -680,13 +680,18 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
   }
 
   useEffect(() => {
+    // Shift on its own reveals the answer; Shift as part of a browser shortcut (⌘⇧R, ⌘⇧T …) doesn't.
+    let shiftAlone = false
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null
       if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) return
       if (e.key === 'Shift') {
-        if (subject(learnerRef.current.mode).language && !anyModal) setRevealed(true)
+        shiftAlone = !e.metaKey && !e.ctrlKey && !e.altKey
         return
       }
+      shiftAlone = false
+      // Browser and system shortcuts (⌘R, Ctrl+R, ⌥…) always go to the browser, never to the app.
+      if (e.metaKey || e.ctrlKey || e.altKey) return
       if (anyModal) return
       if (e.code === 'Space') {
         e.preventDefault()
@@ -696,8 +701,14 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
         engineRef.current?.listenNow()
       }
     }
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key !== 'Shift') return
+      if (shiftAlone && subject(learnerRef.current.mode).language && !anyModal) setRevealed(true)
+      shiftAlone = false
+    }
     document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
+    document.addEventListener('keyup', onKeyUp)
+    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('keyup', onKeyUp) }
   }, [anyModal])
 
   // ---- view ----------------------------------------------------------------------------------

@@ -12,6 +12,33 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.14.3',
+    date: '2026-11-29',
+    title: 'A star map you can actually read',
+    items: [
+      '🌌 The star map is always a dark night sky now, also in dark mode, with solid gold stars for passed levels, a filling gold ring for the level you’re learning, and hollow circles for levels still to come.',
+      '⭐ Big “18 of 100 stars lit” count with a progress bar, a key to what the stars mean, and a count on every constellation (“8/10 ⭐”).',
+      '📍 “You are here” marks your current level.',
+    ],
+  },
+  {
+    version: '1.14.2',
+    date: '2026-11-29',
+    title: 'Tagalog in Safari hears you better',
+    items: [
+      '🇵🇭 When Safari listens in English for Tagalog, more of what it writes now counts: an extra word (“put alarm” for paalam), an English-sounding “r” (“alarm”), a look-alike word (“Poinciana” for pasensya na) and “00” for oo.',
+    ],
+  },
+  {
+    version: '1.14.1',
+    date: '2026-11-29',
+    title: 'Browser shortcuts left alone',
+    items: [
+      '⌨️ Browser shortcuts like ⌘R, ⌥⌘R, ⌘⇧R and Ctrl+R now always go to the browser. Before, Spelling Bee caught the letter as typing, and ⌘⇧ could reveal a language answer.',
+      '⇧ Shift on its own still reveals the answer in a language.',
+    ],
+  },
+  {
     version: '1.14.0',
     date: '2026-11-29',
     title: 'A guided start for new families',

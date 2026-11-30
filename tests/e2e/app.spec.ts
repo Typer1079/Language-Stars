@@ -543,7 +543,11 @@ test('star map: a sky per subject with constellations that light up', async ({ p
   await page.getByRole('button', { name: "Ethan's sticker album" }).click()
   const album = page.getByRole('dialog', { name: /Ethan's collection/ })
   await album.getByRole('tab', { name: /Star map/ }).click()
-  await expect(album).toContainText('13/100 stars lit')
+  await expect(album.getByTestId('sky-count')).toHaveText('⭐ 13 of 100 stars lit')
+  await expect(album).toContainText('1 of 10 constellations complete')
+  await expect(album.getByTestId('constellation-count').nth(0)).toHaveText('10/10 ⭐')
+  await expect(album.getByTestId('constellation-count').nth(1)).toHaveText('3/10 ⭐')
+  await expect(album.getByText('Lit: level passed')).toBeVisible()
   await expect(album.getByRole('img', { name: /The Seedling: levels 1 to 10, 10 of 10 stars lit/ })).toBeVisible()
   await expect(album.getByRole('img', { name: /The Kite: levels 11 to 20, 3 of 10 stars lit/ })).toBeVisible()
 })
@@ -744,14 +748,22 @@ test('admin: problems an update already fixed are resolved automatically; only p
   await page.getByRole('button', { name: /Admin/ }).click()
   await page.getByRole('navigation', { name: 'Admin sections' }).getByRole('button', { name: /Problems/ }).click()
   const problems = page.locator('#problems')
-  await expect(problems).toContainText('Pending problems (1)')
+  await expect(problems.getByRole('tab', { name: /To do/ })).toContainText('1')
   await expect(problems).toContainText('TypeError: boom')
   await expect(problems).not.toContainText('yes → oo')
-  await expect(problems).toContainText(/Auto-resolved 2 reports/)
+  await expect(problems).toContainText(/2 reports were already fixed by an update/)
   expect(state.problems.filter((p) => p.resolved_at).map((p) => p.id).sort()).toEqual(['old', 'perm'])
-  await problems.getByRole('checkbox', { name: 'show fixed' }).check()
+  // Copying for Claude moves it to "Sent to fix", so To do is empty.
+  await problems.getByRole('button', { name: '📋 Copy for Claude' }).click()
+  await expect(problems.getByText('Nothing to do 🎉', { exact: false })).toBeVisible()
+  await problems.getByRole('tab', { name: /Sent to fix/ }).click()
+  await expect(problems).toContainText('Sent to Claude')
+  await expect(problems).toContainText('TypeError: boom')
+  await problems.getByRole('button', { name: '✓ Mark as fixed' }).click()
+  await problems.getByRole('tab', { name: /Done/ }).click()
   await expect(problems).toContainText('Fixed in 1.12.0')
   await expect(problems).toContainText('Not an app bug')
+  await expect(problems).toContainText('Marked fixed')
 })
 
 test('sign-in says “passkey” and names how this device confirms it', async ({ browser }) => {
@@ -859,4 +871,54 @@ test('getting started: optional steps can be skipped, and the last step plays th
   await expect(current).toContainText('Play your first round')
   await current.getByRole('button', { name: '▶ Play as Ethan' }).click()
   await expect(page.getByText(/Let's read together|Say this|Hear the word|Listening/).first()).toBeVisible()
+})
+
+test('browser shortcuts (⌘R, ⌘⇧R, Ctrl+R) are left to the browser; Shift alone still reveals', async ({ page }) => {
+  await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', mode: 'spelling' }), learner({ id: 'l2', display_name: 'Olivia', mode: 'french' })] })
+  await signIn(page)
+  await page.getByRole('button', { name: 'Play as Ethan' }).click()
+  await expect(page.getByText('Hear the word')).toBeVisible()
+  // Spelling: typing letters goes into the box, but ⌘ / Ctrl shortcuts don't.
+  const prevented = await page.evaluate(() => {
+    const out: boolean[] = []
+    for (const init of [{ key: 'r', metaKey: true }, { key: 'R', metaKey: true, shiftKey: true }, { key: 'r', ctrlKey: true }]) {
+      const e = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true })
+      document.body.dispatchEvent(e)
+      out.push(e.defaultPrevented)
+    }
+    return out
+  })
+  expect(prevented).toEqual([false, false, false])
+  await expect(page.getByPlaceholder('SPELL IT')).toHaveValue('')
+  await page.keyboard.press('c')
+  await expect(page.getByPlaceholder('SPELL IT')).toHaveValue(/c/i)
+
+  // A language: ⌘⇧ doesn't reveal the answer; Shift alone does.
+  await page.goto('./')
+  await page.getByRole('button', { name: 'Play as Olivia' }).click()
+  await expect(page.getByText('Say this English word in French')).toBeVisible()
+  await page.keyboard.down('Meta')
+  await page.keyboard.press('Shift')
+  await page.keyboard.up('Meta')
+  await expect(page.getByText(/French: "/)).toHaveCount(0)
+  await page.keyboard.down('Shift')
+  await page.keyboard.press('KeyR')
+  await page.keyboard.up('Shift')
+  await expect(page.getByText(/French: "/)).toHaveCount(0)
+  await page.keyboard.press('Shift')
+  await expect(page.getByText(/French: "/)).toBeVisible()
+})
+
+test('star map stays a dark night sky with bright stars in dark mode', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('language-stars.theme', 'dark'))
+  await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', reading_level: 14, reading_best: 14 })] })
+  await signIn(page)
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  await page.getByRole('button', { name: "Ethan's sticker album" }).click()
+  const album = page.getByRole('dialog', { name: /Ethan's collection/ })
+  await album.getByRole('tab', { name: /Star map/ }).click()
+  const bg = await album.getByTestId('sky-count').evaluate((el) => getComputedStyle(el.closest('.rounded-3xl')!).backgroundImage)
+  expect(bg).toContain('rgb(7, 11, 31)')
+  const pressed = album.getByRole('group', { name: 'Whose sky' }).getByRole('button', { pressed: true })
+  expect(await pressed.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(49, 46, 129)')
 })

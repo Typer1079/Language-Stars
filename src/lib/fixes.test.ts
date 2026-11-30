@@ -36,7 +36,7 @@ describe('known fixes clear the admin problem list', () => {
     expect(fixStatus(REPORTS[2], '1.12.0 (build 66)')?.state).toBe('fixed')
   })
   it('a report sent from the fixed version stays pending', () => {
-    expect(fixStatus({ ...REPORTS[0], app_version: '1.13.1 (build 71)' }, '1.13.1')).toBeNull()
+    expect(fixStatus({ ...REPORTS[0], app_version: '1.14.2 (build 75)' }, '1.14.2')).toBeNull()
     expect(fixStatus({ ...REPORTS[2], app_version: '1.12.0' }, '1.13.1')).toBeNull()
     expect(fixStatus(r({ kind: 'error', detail: 'TypeError: x is undefined' }), '1.13.1')).toBeNull()
   })
@@ -48,5 +48,36 @@ describe('English listening for Tagalog forgives a dropped first sound', () => {
     const it = items.find((i) => i.spanish?.es === 'pasensya na')!
     expect(isLanguageAnswer('Since Yana', it, items, subject('tagalog').language!, true)).toBe(true)
     expect(isLanguageAnswer('Since', it, items, subject('tagalog').language!, true)).toBe(false)
+  })
+})
+
+describe('English listening for Tagalog: what Safari wrote on Nov 29 (1.14.0)', () => {
+  const items = levelItems(1, 'tagalog')
+  const tl = subject('tagalog').language!
+  const ok = (heard: string, es: string) => isLanguageAnswer(heard, items.find((i) => i.spanish?.es === es)!, items, tl, true)
+  it('accepts the near-sounding attempts', () => {
+    for (const h of ['Poinciana', 'Siana Poinciana', 'San Siana']) expect(ok(h, 'pasensya na')).toBe(true)
+    for (const h of ['Put alarm', 'Alarm', 'Put an alarm']) expect(ok(h, 'paalam')).toBe(true)
+    for (const h of ['Kuma 00', '0000']) expect(ok(h, 'oo')).toBe(true)
+  })
+  it('still turns down other words', () => {
+    expect(ok('Since', 'pasensya na')).toBe(false)
+    expect(ok('banana', 'pakiusap')).toBe(false)
+    expect(ok('Kuma', 'oo')).toBe(false)
+    expect(ok('Sala mat', 'paalam')).toBe(false)
+  })
+})
+
+describe('the four Tagalog reports from 2:44–3:17 PM clear once 1.14.2 is live', () => {
+  const tl = (over: Partial<R>) => r({ mode: 'tagalog', device: 'Mac · Safari', ...over })
+  const reports = [
+    tl({ item: "I'm sorry → pasensya na", app_version: '1.14.0 (build 71)' }),
+    tl({ item: 'goodbye → paalam', app_version: '1.14.0 (build 71)', log: 'MIC_LANG — fil-PH not available here' }),
+    tl({ item: "I'm sorry → pasensya na", app_version: '1.13.0 (build 67)' }),
+    tl({ item: 'yes → oo', app_version: '1.13.0 (build 67)' }),
+  ]
+  it('waiting before, fixed after', () => {
+    expect(reports.map((p) => fixStatus(p, '1.14.1')?.state)).toEqual(['waiting', 'waiting', 'waiting', 'waiting'])
+    expect(reports.map((p) => fixStatus(p, '1.14.2 (build 74)')?.state)).toEqual(['fixed', 'fixed', 'fixed', 'fixed'])
   })
 })

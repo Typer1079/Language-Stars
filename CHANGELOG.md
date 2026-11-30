@@ -2,6 +2,33 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.14.3 — 2026-11-29
+- **Star map contrast**: dark mode remaps the theme's slate/indigo shades to light ones, which turned
+  the night sky pale and hid the gold stars. The map now uses fixed hex colors (night gradient, gold
+  #fbbf24 stars), the same in both themes. Passed levels: solid gold with a glow and gold lines;
+  current level: a gold progress ring by words learned, "You are here" / "You 60%"; future levels:
+  hollow outlines and dashed lines. Bigger, outlined level numbers. Header "⭐ n of N stars lit" with
+  a progress bar, constellations complete, a legend; each constellation has an "n/10 ⭐" badge and bar.
+  The subject pills above it use fixed colors too.
+
+## 1.14.2 — 2026-11-29
+- **Admin problems as a to-do list**: tabs To do / Sent to fix / Done (always loads fixed ones too, for
+  the counts). "📋 Copy for Claude" (one, or "Copy all n") copies and moves reports to Sent to fix
+  (remembered on the device). Sent to fix also holds reports whose fix is in a version that isn't live;
+  they move to Done by themselves once it is (known fixes). Each card has a status pill (To do / Sent
+  to fix / Done), a plain sentence for why, and verb buttons (Mark as fixed, Back to To do, Reopen).
+  Kind chips, checkboxes and the "show fixed" box are gone.
+- **Fix (problem reports, Tagalog in Safari)**: English-letters matching (`englishSoundScore`) tries
+  every 1–4 word run of what was heard (stray words cost a little), drops an English r after a vowel
+  when the answer has no r, reads 0 as o and shrinks long letter runs ("0000" = "oo"), and a run much
+  longer than the answer can't match it ("Poinciana" no longer counts as hindi, so it's pasensya na).
+  Known fix `english-letters-spans` (1.14.2) clears the four reports from 1.13.0 and 1.14.0.
+
+## 1.14.1 — 2026-11-29
+- **Keyboard**: app shortcuts ignore any key pressed with ⌘, Ctrl or ⌥, so browser shortcuts work
+  (Spelling Bee's type-anywhere called `preventDefault()` on ⌘R / Ctrl+R; a language's Shift reveal
+  fired on ⌘⇧R). Shift reveals only when pressed and released on its own (on key-up).
+
 ## 1.14.0 — 2026-11-29
 Onboarding. No database update.
 - **Sign-up**: the create-account form shows the three setup steps. After sign-up the sign-in page

@@ -1,4 +1,4 @@
-import { answerScore, editDistance, isSpanishMatch } from './match'
+import { answerScore, editDistance, isSpanishMatch, spanishKey } from './match'
 import type { PracticeItem } from './progress'
 import type { LanguageInfo } from './subjects'
 
@@ -12,15 +12,53 @@ const answers = (it: PracticeItem) => [it.target, ...(it.spanish?.variants ?? []
 function score(heard: string, it: PracticeItem, lang: LanguageInfo, englishLetters = false): number {
   if (englishLetters && lang.name !== 'Spanish') {
     const s = baseScore(heard, it, lang)
-    if (s || !it.spanish || !/[a-z]/i.test(heard)) return s
+    if (s || !it.spanish || !/[a-z0]/i.test(heard)) return s // "0" can be the letter o ("00" = "oo")
     const roman = [it.spanish.es, ...(it.spanish.variants ?? [])].filter((a) => /[a-z]/i.test(a))
-    // Short answers ("oo", "po") only on their own, so they can't hide inside longer English words.
-    const words = heard.toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean)
-    const short = (a: string) => a.replace(/[^a-z]/gi, '').length < 4
-    if (roman.some((a) => (short(a) ? words.includes(a.toLowerCase()) || words.join('') === a.toLowerCase() : isSpanishMatch(heard, a)))) return 0.25
-    return roman.some((a) => !short(a) && sameConsonants(heard, a)) ? 0.2 : 0
+    return Math.max(0, ...roman.map((a) => englishSoundScore(heard, a)))
   }
   return baseScore(heard, it, lang)
+}
+
+/**
+ * Words the English recognizer wrote for a Tagalog / Farsi answer, cleaned up: "0" is the letter o
+ * ("00" = "oo"), long runs shrink ("oooo" = "oo"), and every run of 1–4 words is tried on its own,
+ * since a stray word often rides along ("put alarm" for "paalam").
+ */
+function englishSpans(heard: string): { text: string; extra: number }[] {
+  const words = heard.toLowerCase().replace(/0/g, 'o').replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean)
+    .map((w) => w.replace(/(.)\1{2,}/g, '$1$1'))
+  const out: { text: string; extra: number }[] = []
+  for (let i = 0; i < words.length; i++) {
+    for (let j = i + 1; j <= Math.min(words.length, i + 4); j++) out.push({ text: words.slice(i, j).join(' '), extra: words.length - (j - i) })
+  }
+  return out
+}
+
+/**
+ * How well English words sound like a romanized answer (0 = not at all). A short answer ("oo") must
+ * be a word on its own; longer ones use the accent-forgiving sound key, then the consonant outline.
+ * English adds an r after vowels that the answer doesn't have ("alarm" for "alam"), so it's dropped.
+ * Spans with stray words around them score a little lower, and a span much longer than the answer
+ * doesn't count ("poinciana" isn't "hindi").
+ */
+export function englishSoundScore(heard: string, answer: string): number {
+  const a = answer.toLowerCase()
+  const letters = a.replace(/[^a-z]/g, '')
+  const noR = !a.includes('r')
+  let best = 0
+  for (const { text, extra } of englishSpans(heard)) {
+    const t = noR ? text.replace(/([aeiou])r(?![aeiou])/g, '$1') : text
+    let s = 0
+    if (letters.length < 4) s = t === a || t.replace(/ /g, '') === letters ? 0.3 : 0
+    else {
+      const hk = spanishKey(t)
+      const ak = spanishKey(a)
+      if (hk.length <= ak.length * 1.4 + 1 && isSpanishMatch(t, a)) s = 0.25
+      else if (sameConsonants(t, a)) s = 0.2
+    }
+    if (s) best = Math.max(best, s - 0.01 * extra)
+  }
+  return best
 }
 
 /** Consonants only, as they sound: "pocky you sap" → "pksp", the same as "pakiusap". */
