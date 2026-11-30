@@ -2,6 +2,25 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.15.0 — 2026-11-29
+No database update.
+- **Sign-up**: after "Create account" the whole screen becomes "Check your email" (`CheckEmail` in
+  `Auth.tsx`): the address, three steps, Open Gmail / Outlook / Yahoo Mail / iCloud Mail by domain,
+  "I've confirmed: sign in" (email prefilled), "Send the email again" (`auth.resend`, 60 s wait) and
+  "Wrong email? Start over". Kept through a reload (sessionStorage). The old green box is gone.
+- **Getting started**: passkey step comes before adding a learner.
+- **Collection**: 🖼️ My wall and 🏪 Shop chips next to the tabs (open over the album; "Back to my
+  album"); a "you have n ⭐ to spend" banner with "Only show what I can get"; bigger Get buttons.
+- **Hold to talk** (`PracticeEngine.setHoldToTalk/holdStart/holdEnd`, ⋯ menu, remembered per device):
+  listening only while the button or Return/Enter is held, 1.2 s after letting go for the last words.
+  Offered when 2 long non-matching transcripts arrive within 15 s ("Other people are talking nearby").
+- **Background talk**: for single words, the last two words of a long transcript are also tried
+  (long transcripts themselves still never count).
+- **Microphone**: pop-ups mute the filtered microphone instead of releasing it (released after 2 min),
+  so Chrome/Edge don't ask again mid-visit. After the first successful listen, if
+  `permissions.query('microphone')` says it will ask again (or Safari can't say), a one-time tip shows
+  how to set the site to Allow for this browser (Safari Mac/iOS, Home Screen app, Chrome/Edge, Firefox).
+
 ## 1.14.3 — 2026-11-29
 - **Star map contrast**: dark mode remaps the theme's slate/indigo shades to light ones, which turned
   the night sky pale and hid the gold stars. The map now uses fixed hex colors (night gradient, gold

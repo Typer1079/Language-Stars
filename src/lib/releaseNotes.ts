@@ -12,6 +12,19 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.15.0',
+    date: '2026-11-29',
+    title: 'Easier sign-up, and listening in busy rooms',
+    items: [
+      '✉️ After creating an account, a clean “Check your email” screen says exactly what to do, with Open Gmail (or Outlook, Yahoo, iCloud), Send the email again, and “I’ve confirmed: sign in”.',
+      '🔑 Getting started now asks for the passkey before you add your learners.',
+      '🖼️ 🏪 My wall and Shop buttons at the top of the collection, and “Only show what I can get” in the sticker album.',
+      '🗣️ Hold to talk (⋯ menu): in a noisy room Iris only listens while you hold the 🎤 button (or Return/Enter), so other people aren’t heard. Iris offers it when she hears others talking.',
+      '👂 A word said right after someone else was talking now counts.',
+      '🎤 The microphone stays on through short pop-ups (so the browser doesn’t ask again), and if your browser will ask every visit, it shows once how to set it to Allow.',
+    ],
+  },
+  {
     version: '1.14.3',
     date: '2026-11-29',
     title: 'A star map you can actually read',

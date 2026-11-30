@@ -52,6 +52,8 @@ export interface EngineHooks {
   soundHint?(hint: string | null): void
   /** Languages: how many times Iris has helped with this item (0 for a new item). */
   asks?(n: number): void
+  /** Lots of other talking was heard: offer "hold to talk". */
+  noisy?(): void
 }
 
 const LISTEN_MS = 5200
@@ -98,6 +100,11 @@ export class PracticeEngine {
   /** Times a voice was detected in a language session, and whether that language ever returned words. */
   private silentSpeech = 0
   private langResults = false
+  /** "Hold to talk": the microphone only listens while the learner holds the button (noisy rooms). */
+  private pauseMicTimer: ReturnType<typeof setTimeout> | undefined
+  private holdMode = false
+  private holding = false
+  private releaseTimer: ReturnType<typeof setTimeout> | undefined
   /** Everything heard for this item so far, across microphone sessions (iPhone restarts the mic after each pause). */
   private heardSoFar = ''
   private appendedIdx = -1
@@ -107,8 +114,9 @@ export class PracticeEngine {
   private micTimer: ReturnType<typeof setTimeout> | undefined
   private voiceWatchdog: ReturnType<typeof setTimeout> | undefined
 
-  constructor(hooks: EngineHooks) {
+  constructor(hooks: EngineHooks, opts: { holdToTalk?: boolean } = {}) {
     this.hooks = hooks
+    this.holdMode = Boolean(opts.holdToTalk)
   }
 
   /**
@@ -177,10 +185,16 @@ export class PracticeEngine {
 
   setPaused(paused: boolean) {
     this.paused = paused
+    clearTimeout(this.pauseMicTimer)
     if (paused) {
       this.stopAll()
       this.stopListening(true, true)
-      this.dropCleanMic()
+      // Keep the microphone (muted) through short pop-ups, so the browser doesn't ask again
+      // when practice continues; let it go after 2 minutes.
+      if (this.cleanTrack) this.cleanTrack.enabled = false
+      this.pauseMicTimer = setTimeout(() => { if (this.paused) this.dropCleanMic() }, 120_000)
+    } else if (this.cleanTrack) {
+      this.cleanTrack.enabled = true
     }
   }
 
@@ -318,8 +332,43 @@ export class PracticeEngine {
     this.listenWindow(this.listenMs)
   }
 
+  /** Turn "hold to talk" on or off (noisy rooms: only listen while the button is held). */
+  setHoldToTalk(on: boolean) {
+    if (this.holdMode === on) return
+    this.holdMode = on
+    this.holding = false
+    this.hooks.log('HOLD_TO_TALK', on ? 'on' : 'off')
+    if (this.paused || this.solved || this.coachSpeaking) return
+    if (on) { this.stopListening(true, true); this.listenWindow(this.listenMs) }
+    else this.listenWindow(this.listenMs, this.onSilence(this.gen))
+  }
+
+  /** Hold to talk: the button is pressed — listen now. */
+  holdStart() {
+    if (!this.holdMode || this.paused || this.solved) return
+    clearTimeout(this.releaseTimer)
+    this.holding = true
+    this.noStartCount = 0
+    this.stopVoice()
+    this.coachingActive = false
+    if (!this.listening) this.listenWindow(60_000)
+  }
+
+  /** Hold to talk: let go — give the last words a moment to arrive, then stop listening. */
+  holdEnd() {
+    if (!this.holdMode || !this.holding) return
+    this.holding = false
+    clearTimeout(this.releaseTimer)
+    this.releaseTimer = setTimeout(() => {
+      if (this.holding || this.solved) return
+      this.stopListening(true, true)
+      if (!this.paused) this.listenWindow(this.listenMs)
+    }, 1200)
+  }
+
   /** Listen Now / Return key. */
   listenNow() {
+    if (this.holdMode) return
     if (this.paused || this.solved) return
     this.noStartCount = 0
     this.stopVoice()
@@ -425,6 +474,8 @@ export class PracticeEngine {
   dispose() {
     this.stopAll()
     this.gen++
+    clearTimeout(this.pauseMicTimer)
+    clearTimeout(this.releaseTimer)
     this.dropCleanMic()
     if (this.recognition) {
       this.recognition.onend = null
@@ -570,6 +621,16 @@ export class PracticeEngine {
 
   private listenWindow(durationMs: number, onTimeout?: () => void) {
     if (this.solved || this.paused || !this.item) return
+    if (this.holdMode && !this.holding) {
+      // Noisy room: nothing is heard until the learner holds the button.
+      this.listening = false
+      clearTimeout(this.turnTimer)
+      this.hooks.mic('idle', 'Hold to talk')
+      if (this.mode === 'spelling') this.hooks.feedback('Hold 🎤 and spell the word', 'Let go when you’re done. Only you are heard while you hold it.', 'neutral')
+      else if (this.lang && this.item.spanish) this.hooks.feedback(`Hold 🎤 and say "${this.item.spanish.en}" in ${this.lang.name}`, 'Let go when you’re done. Only you are heard while you hold it.', 'neutral')
+      else this.hooks.feedback(`Hold 🎤 and say "${this.item.target}"`, 'Let go when you’re done. Only you are heard while you hold it.', 'neutral')
+      return
+    }
     this.listening = true
     this.hooks.mic('warming', 'Opening microphone...')
     if (this.mode === 'spelling') {
@@ -706,7 +767,9 @@ export class PracticeEngine {
         }
       }
       if (!single && prior) candidates.push(`${prior} ${top}`)
-      const all = [top, ...candidates.filter((c) => c.trim() !== top)].filter((c) => !single || words(c) <= 6)
+      // Someone else talking can run into the learner's word: also try its last two words on their own.
+      const tails = single ? [top, ...candidates].filter((c) => words(c) > 6).map((c) => c.trim().split(/\s+/).slice(-2).join(' ')) : []
+      const all = [top, ...candidates.filter((c) => c.trim() !== top), ...tails].filter((c) => !single || words(c) <= 6)
       this.hooks.log('HEARD', `${all.map((c) => `"${c.trim()}"`).join(' / ')} target="${this.item.target}"`)
       const it = this.item
       const hit = all.find((c) => this.matches(c, it))
@@ -725,6 +788,7 @@ export class PracticeEngine {
         if (noisy) this.noisyMisses = [...this.noisyMisses.filter((t) => now - t < 15000), now]
         if (noisy && this.noisyMisses.length >= 2) {
           this.hooks.log('NOISY', `"${top.slice(0, 60)}"`)
+          if (!this.holdMode) this.hooks.noisy?.()
           this.hooks.feedback(prompt, 'It’s noisy here. Hold the device close and say it clearly.', 'listening')
         } else if (!noisy) {
           this.hooks.feedback(prompt, `Heard “${top}”. Try again, still listening…`, 'listening')

@@ -33,6 +33,8 @@ import { SpanishCard } from './practice/SpanishCard'
 import { SpellingCard } from './practice/SpellingCard'
 import { RoundCelebration, type Celebration } from './practice/RoundCelebration'
 import { Album, type AlbumTab } from './Album'
+import { local } from '../lib/storage'
+import { alwaysAllowSteps, micPermission } from '../lib/micPermission'
 import { newlyEarned } from '../lib/album'
 
 export type SaveStatus = 'saved' | 'saving' | 'offline' | 'error'
@@ -167,6 +169,18 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
   }, [])
   const advanceTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const engineRef = useRef<PracticeEngine | null>(null)
+  // Noisy rooms: only listen while the 🎤 button (or Enter) is held. Remembered on this device.
+  const [holdToTalk, setHoldToTalk] = useState(() => local.get('hold-to-talk') === '1')
+  const [holding, setHolding] = useState(false)
+  const [noisyOffer, setNoisyOffer] = useState(false)
+  const holdRef = useRef(holdToTalk)
+  useEffect(() => { holdRef.current = holdToTalk }, [holdToTalk])
+  const chooseHold = (on: boolean) => { setHoldToTalk(on); local.set('hold-to-talk', on ? '1' : '0'); setNoisyOffer(false); engineRef.current?.setHoldToTalk(on) }
+  const holdStart = () => { setHolding(true); engineRef.current?.holdStart() }
+  const holdEnd = () => { setHolding(false); engineRef.current?.holdEnd() }
+  // Once the microphone works: if the browser will ask again next visit, show how to always allow it.
+  const [micTip, setMicTip] = useState<ReturnType<typeof alwaysAllowSteps> | null>(null)
+  const micTipChecked = useRef(false)
 
   // Problem reports: the log lines for the current item go along with a report, so the admin can
   // see what the microphone heard. See src/lib/problems.ts.
@@ -546,8 +560,9 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
         setMicHelp(reason)
       },
       showPhrase: () => setPhraseShown(true),
+      noisy: () => { if (local.get('hold-to-talk-offer') !== 'no') setNoisyOffer(true) },
       log,
-    })
+    }, { holdToTalk: local.get('hold-to-talk') === '1' })
     engineRef.current = engine
     // Starts the speech engine (an external system) and the first round for this learner.
     // eslint-disable-next-line react/set-state-in-effect
@@ -698,10 +713,11 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
         engineRef.current?.coach()
       } else if (e.key === 'Enter') {
         e.preventDefault()
-        engineRef.current?.listenNow()
+        if (holdRef.current) { if (!e.repeat) holdStart() } else engineRef.current?.listenNow()
       }
     }
     const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === 'Enter' && holdRef.current) { holdEnd(); return }
       if (e.key !== 'Shift') return
       if (shiftAlone && subject(learnerRef.current.mode).language && !anyModal) setRevealed(true)
       shiftAlone = false
@@ -710,6 +726,15 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
     document.addEventListener('keyup', onKeyUp)
     return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('keyup', onKeyUp) }
   }, [anyModal])
+
+  useEffect(() => {
+    if (mic.state !== 'listening' || micTipChecked.current || local.get('mic-always-tip') === 'done') return
+    micTipChecked.current = true
+    void micPermission().then((state) => {
+      const safari = /Safari\//.test(navigator.userAgent) && !/Chrome\/|Edg\//.test(navigator.userAgent)
+      if (state === 'prompt' || (state === 'unknown' && safari)) setMicTip(alwaysAllowSteps())
+    })
+  }, [mic.state])
 
   // ---- view ----------------------------------------------------------------------------------
 
@@ -765,6 +790,7 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
                   <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50" onClick={() => setAlbumOpen('passport')}>🛂 My passport</button>
                   <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50" onClick={() => setAlbumOpen('goals')}>🎯 Quests &amp; badges</button>
                   <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50" onClick={() => setHelpOpen(true)}>❓ How levels work</button>
+                  <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50" aria-pressed={holdToTalk} onClick={() => { chooseHold(!holdToTalk); setMenuOpen(false) }}>🗣️ Hold to talk (noisy room): {holdToTalk ? 'on' : 'off'}</button>
                   <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50" onClick={() => { setFeedbackOpen(true); setMenuOpen(false) }}>💬 Send feedback</button>
                   <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50"
                     onClick={() => { const dark = document.documentElement.classList.contains('dark'); setThemeChoice(dark ? 'light' : 'dark'); setMenuOpen(false) }}>
@@ -847,12 +873,41 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
           </div>
 
           <div className={`grid w-full max-w-lg grid-cols-2 gap-2.5 sm:gap-3 ${quiz ? 'hidden' : ''}`}>
+            {micTip && (
+              <div className="col-span-2 rounded-2xl border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-950" role="status" data-testid="mic-always-tip">
+                <div className="font-bold">🎤 Stop the “allow microphone?” question</div>
+                <p className="text-xs">To have {micTip.where} remember it:</p>
+                <ol className="mt-1 list-decimal pl-5 text-xs">{micTip.steps.map((x) => <li key={x}>{x}</li>)}</ol>
+                <div className="mt-1.5 flex gap-3 text-xs font-bold">
+                  <button type="button" className="text-sky-800 underline" onClick={() => { setMicTip(null); local.set('mic-always-tip', 'done') }}>Done, don’t show again</button>
+                  <button type="button" className="text-slate-500 underline" onClick={() => setMicTip(null)}>Later</button>
+                </div>
+              </div>
+            )}
+            {noisyOffer && !holdToTalk && (
+              <div className="col-span-2 flex flex-wrap items-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950" role="status">
+                <span className="flex-1">🗣️ Other people are talking nearby. Want Iris to listen only while you hold the button?</span>
+                <button type="button" className="rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-bold text-white" onClick={() => chooseHold(true)}>Turn on Hold to talk</button>
+                <button type="button" className="text-xs font-bold text-amber-800 underline" onClick={() => { setNoisyOffer(false); local.set('hold-to-talk-offer', 'no') }}>No thanks</button>
+              </div>
+            )}
+            {holdToTalk ? (
+              <button type="button" aria-pressed={holding} data-testid="hold-to-talk"
+                onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); holdStart() }}
+                onPointerUp={holdEnd} onPointerCancel={holdEnd} onContextMenu={(e) => e.preventDefault()}
+                className={`col-span-2 flex touch-none select-none items-center justify-center gap-2 rounded-2xl px-6 py-5 font-kids text-lg font-bold text-white shadow-lg transition ${holding ? 'scale-[0.98] bg-rose-600 animate-pulse-ring' : 'bg-gradient-to-r from-emerald-500 to-teal-600'}`}>
+                <span className={`h-3 w-3 rounded-full ${holding ? 'animate-ping bg-white' : 'bg-white/90'}`} />
+                <span>{holding ? 'Listening… let go when done' : '🎤 Hold to talk'}</span>
+                <span className="hidden rounded-full bg-black/15 px-2 py-0.5 font-sans text-xs [@media(pointer:fine)]:inline">hold {isMac ? 'Return' : 'Enter'}</span>
+              </button>
+            ) : (
             <button type="button" onClick={async () => { if (micHelp === null && (await micBlocked())) setMicHelp('blocked'); else engineRef.current?.listenNow() }}
               className={`col-span-2 flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 px-6 py-4 font-kids text-lg font-bold text-white shadow-lg transition hover:from-emerald-600 hover:to-teal-700 active:scale-95 ${mic.state === 'listening' ? 'animate-pulse-ring' : ''}`}>
               <span className={`h-3 w-3 rounded-full ${mic.state === 'listening' ? 'animate-ping bg-emerald-200' : mic.state === 'warming' ? 'bg-amber-200' : 'bg-white/90'}`} />
               <span>{mic.label === 'Listen Now' ? '🎤 Listen' : mic.label}</span>
               <span className="hidden rounded-full bg-black/15 px-2 py-0.5 font-sans text-xs [@media(pointer:fine)]:inline">{isMac ? 'Return' : 'Enter'}</span>
             </button>
+            )}
             <button type="button" onClick={() => engineRef.current?.coach()}
               className="flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-indigo-500 to-blue-600 px-4 py-3.5 font-kids text-base font-bold text-white shadow-md transition hover:from-indigo-600 hover:to-blue-700 active:scale-95 sm:text-lg">
               {lang && asks === 1 ? '🐢 Slower, please' : lang && asks >= 2 ? '🧩 Piece by piece' : '💬 Ask Iris'} <span className="hidden rounded-full bg-black/15 px-2 py-0.5 font-sans text-xs [@media(pointer:fine)]:inline">Space</span>

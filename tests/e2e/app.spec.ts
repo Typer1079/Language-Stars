@@ -204,11 +204,28 @@ test('sign-up lists the password requirements and checks them before sending', a
   await page.fill('#password-again', 'Blue-Kite-2026')
   await page.getByRole('button', { name: 'Create account' }).last().click()
   await expect.poll(() => state.signups).toBe(1)
-  // What happens next: confirm the email, save to the Home Screen, sign in, then the setup steps.
-  const next = page.getByRole('status').filter({ hasText: 'Account created! What’s next' })
-  await expect(next).toContainText('new@example.com')
-  await expect(next).toContainText('Confirm')
-  await expect(next.getByText('Save Language Stars as an app')).toBeVisible()
+  // One clear job: go to your email and tap the link.
+  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible()
+  await expect(page.getByText('new@example.com')).toBeVisible()
+  await expect(page.getByLabel('Password', { exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: /Send the email again/ }).click()
+  await expect(page.getByText('Sent again ✓', { exact: false })).toBeVisible()
+  expect(state.resends).toBe(1)
+  await expect(page.getByRole('button', { name: /Send the email again \(\d+s\)/ })).toBeDisabled()
+  // A reload keeps the screen; "I've confirmed" goes to sign-in with the email filled in.
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible()
+  await page.getByRole('button', { name: 'I’ve confirmed: sign in' }).click()
+  await expect(page.locator('#email')).toHaveValue('new@example.com')
+})
+
+test('check-your-email offers a Gmail button for Gmail addresses, and “start over” goes back', async ({ page }) => {
+  await mockSupabase(page)
+  await page.addInitScript(() => sessionStorage.setItem('ls-signed-up', 'kid.mom@gmail.com'))
+  await page.goto('./')
+  await expect(page.getByRole('link', { name: 'Open Gmail' })).toHaveAttribute('href', /mail\.google\.com/)
+  await page.getByRole('button', { name: 'Wrong email? Start over' }).click()
+  await expect(page.getByRole('button', { name: 'Create account' }).last()).toBeVisible()
 })
 
 test('admin can give a free account a plan, so it is never paused for inactivity', async ({ page }) => {
@@ -921,4 +938,90 @@ test('star map stays a dark night sky with bright stars in dark mode', async ({ 
   expect(bg).toContain('rgb(7, 11, 31)')
   const pressed = album.getByRole('group', { name: 'Whose sky' }).getByRole('button', { pressed: true })
   expect(await pressed.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(49, 46, 129)')
+})
+
+test('collection: My wall and Shop open from the album, and it can show only stickers you can get', async ({ page }) => {
+  await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', spendable_stars: 3 })] })
+  await signIn(page)
+  await page.getByRole('button', { name: "Ethan's sticker album" }).click()
+  const album = page.getByRole('dialog', { name: /Ethan's collection/ })
+  await expect(album).toContainText('You have 3 ⭐ to spend')
+  await album.getByRole('checkbox', { name: 'Only show what I can get' }).check()
+  const gets = album.getByRole('button', { name: /^Get the / })
+  expect(await gets.count()).toBeGreaterThan(0)
+  for (const b of await gets.all()) await expect(b).toBeEnabled()
+  await album.getByRole('button', { name: '🖼️ My wall' }).click()
+  const wall = page.getByRole('dialog', { name: /Ethan's stickers/ })
+  await expect(wall).toBeVisible()
+  await wall.getByRole('button', { name: 'Done' }).click()
+  await expect(album).toBeVisible()
+  await album.getByRole('button', { name: '🏪 Shop' }).click()
+  const shop = page.getByRole('dialog', { name: /Sticker Shop/ })
+  await expect(shop).toBeVisible()
+  await shop.getByRole('button', { name: 'Back to my album' }).click()
+  await expect(shop).toBeHidden()
+  await expect(album).toBeVisible()
+})
+
+test('hold to talk: only what is said while holding counts, and it is offered when others talk', async ({ page }) => {
+  const state = await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', lifetime_stars: 20 })] })
+  await signIn(page)
+  await page.getByRole('button', { name: 'Play as Ethan' }).click()
+  const say = (t: string) => page.evaluate((w) => (window as unknown as { __say: (t: string) => boolean }).__say(w), t)
+  await page.getByRole('button', { name: /Listen|Start/ }).first().click()
+  // Other people talking (long sentences, twice): the app offers Hold to talk.
+  await expect.poll(async () => { await say('mom said we are going to the store after lunch today okay'); return page.getByText(/Other people are talking nearby/).count() }, { timeout: 10000, intervals: [600] }).toBeGreaterThan(0)
+  await page.getByRole('button', { name: 'Turn on Hold to talk' }).click()
+  const hold = page.getByTestId('hold-to-talk')
+  await expect(hold).toContainText('Hold to talk')
+  await expect.poll(() => page.evaluate(() => Boolean((window as unknown as { __rec?: { running: boolean } }).__rec?.running))).toBe(false)
+  // Holding: the microphone listens.
+  const box = (await hold.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await expect(hold).toContainText('Listening… let go when done')
+  await expect.poll(() => page.evaluate(() => Boolean((window as unknown as { __rec?: { running: boolean } }).__rec?.running))).toBe(true)
+  await page.mouse.up()
+  await expect.poll(() => page.evaluate(() => Boolean((window as unknown as { __rec?: { running: boolean } }).__rec?.running)), { timeout: 4000 }).toBe(false)
+  expect(state.learners[0].lifetime_stars).toBe(20)
+  // Say the word while holding: it counts.
+  const word = /Hold 🎤 and say "(.+?)"/.exec(await page.getByRole('status').filter({ hasText: 'Hold 🎤 and say' }).innerText())?.[1] ?? ''
+  expect(word).not.toBe('')
+  await page.mouse.down()
+  await expect.poll(async () => { await say(word); return state.learners[0].lifetime_stars }, { timeout: 8000, intervals: [500] }).toBeGreaterThan(20)
+  await page.mouse.up()
+})
+
+test('a single word said right after other people talking still counts', async ({ page }) => {
+  const state = await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', lifetime_stars: 20 })] })
+  await signIn(page)
+  await page.getByRole('button', { name: 'Play as Ethan' }).click()
+  await page.getByRole('button', { name: /Listen|Start/ }).first().click()
+  const word = /Say "(.+?)"!/.exec(await page.getByRole('status').filter({ hasText: /Say "/ }).first().innerText())?.[1] ?? ''
+  expect(word).not.toBe('')
+  await expect.poll(async () => {
+    await page.evaluate((w) => (window as unknown as { __say: (t: string) => boolean }).__say(w), `okay and then we can go outside after ${word}`)
+    return state.learners[0].lifetime_stars
+  }, { timeout: 10000, intervals: [700] }).toBeGreaterThan(20)
+})
+
+test('once the microphone works, a browser that will ask again gets “always allow” steps (once)', async ({ page }) => {
+  await page.addInitScript(() => {
+    const q = navigator.permissions.query.bind(navigator.permissions)
+    navigator.permissions.query = ((d: PermissionDescriptor) => (d.name === ('microphone' as PermissionName) ? Promise.resolve({ state: 'prompt' } as PermissionStatus) : q(d))) as typeof navigator.permissions.query
+  })
+  await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan' })] })
+  await signIn(page)
+  await page.getByRole('button', { name: 'Play as Ethan' }).click()
+  await page.getByRole('button', { name: /Listen|Start/ }).first().click()
+  const tip = page.getByTestId('mic-always-tip')
+  await expect(tip).toContainText('Stop the “allow microphone?” question')
+  await expect(tip).toContainText('Microphone')
+  await tip.getByRole('button', { name: 'Done, don’t show again' }).click()
+  await expect(tip).toBeHidden()
+  await page.reload()
+  await page.getByRole('button', { name: 'Play as Ethan' }).click()
+  await page.getByRole('button', { name: /Listen|Start/ }).first().click()
+  await page.waitForTimeout(1500)
+  await expect(page.getByTestId('mic-always-tip')).toHaveCount(0)
 })

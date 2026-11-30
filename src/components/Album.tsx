@@ -9,6 +9,7 @@ import { MAX_STICKERS } from '../lib/stickers'
 import type { StickerItem } from '../lib/stickerPool'
 import type { Learner } from '../lib/types'
 import { Goals } from './Goals'
+import { StickerShop, StickerWall } from './Stickers'
 import { StarMap } from './StarMap'
 
 export type AlbumTab = 'stickers' | 'passport' | 'goals' | 'sky'
@@ -29,16 +30,18 @@ export function Album({ learner, onChange, onClose, start = 'stickers', family =
   const l = learner
   const [tab, setTab] = useState<AlbumTab>(start)
   const [toast, setToast] = useState('')
+  const [open, setOpen] = useState<'wall' | 'shop' | null>(null)
+  const [canBuyOnly, setCanBuyOnly] = useState(false)
   useEffect(() => {
     if (!toast) return
     const t = setTimeout(() => setToast(''), 3500)
     return () => clearTimeout(t)
   }, [toast])
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !open) onClose() }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [onClose, open])
 
   const apply = (next: Learner | null, message: string) => {
     if (!next) return
@@ -74,6 +77,11 @@ export function Album({ learner, onChange, onClose, start = 'stickers', family =
           <Tab on={tab === 'passport'} onClick={() => setTab('passport')}>🛂 Passport <span className="opacity-70">{stampsEarned}/{stamps.length}</span></Tab>
           <Tab on={tab === 'goals'} onClick={() => setTab('goals')}>🎯 Quests &amp; badges</Tab>
           <Tab on={tab === 'sky'} onClick={() => setTab('sky')}>🌌 Star map</Tab>
+          <span className="mx-1 w-px shrink-0 self-stretch bg-slate-200" aria-hidden="true" />
+          <button type="button" onClick={() => setOpen('wall')}
+            className="shrink-0 whitespace-nowrap rounded-full border-2 border-fuchsia-300 bg-white px-3 py-1.5 text-sm font-bold text-fuchsia-800 hover:bg-fuchsia-50">🖼️ My wall</button>
+          <button type="button" onClick={() => setOpen('shop')}
+            className="shrink-0 whitespace-nowrap rounded-full border-2 border-amber-300 bg-white px-3 py-1.5 text-sm font-bold text-amber-800 hover:bg-amber-50">🏪 Shop</button>
         </div>
       </div>
 
@@ -91,6 +99,19 @@ export function Album({ learner, onChange, onClose, start = 'stickers', family =
                 <Stat big={`${legendsEarned}/${LEGENDS.length}`} small="legendary earned" />
               </div>
               <RarityKey />
+              {(() => {
+                const ready = wallFull ? 0 : SETS.flatMap((set) => set.items).filter((it) => !owned.has(it.id) && it.cost <= l.spendable_stars).length
+                return (
+                  <div className="mb-3 flex flex-wrap items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+                    <span className="flex-1">{ready > 0 ? <>🛒 You have <b>{l.spendable_stars} ⭐</b> to spend. Tap <b>Get</b> under a sticker you don’t have yet to add it to your album and wall.</> : <>Keep practicing to earn ⭐ for new stickers.</>}</span>
+                    {ready > 0 && (
+                      <label className="flex items-center gap-1.5 text-xs font-bold">
+                        <input type="checkbox" checked={canBuyOnly} onChange={(e) => setCanBuyOnly(e.target.checked)} /> Only show what I can get
+                      </label>
+                    )}
+                  </div>
+                )
+              })()}
               {wallFull && <p className="mb-3 rounded-xl bg-amber-100 px-3 py-2 text-sm text-amber-900">Your wall is full ({MAX_STICKERS} stickers). Sell one in the shop to make room.</p>}
 
               <Legends learner={l} onPlace={(id, label) => apply(placeLegend(l, id), `🏆 ${label} is on your wall!`)} />
@@ -100,7 +121,7 @@ export function Album({ learner, onChange, onClose, start = 'stickers', family =
               )}
 
               {SETS.map((set) => (
-                <SetPage key={set.id} set={set} learner={l} owned={owned}
+                <SetPage key={set.id} set={set} learner={l} owned={owned} canBuyOnly={canBuyOnly}
                   onBuy={(item) => apply(buyFromAlbum(l, item), `${item.emoji} ${item.label} added to your album!`)}
                   onMystery={() => {
                     const r = buyMystery(l, set)
@@ -117,6 +138,8 @@ export function Album({ learner, onChange, onClose, start = 'stickers', family =
           )}
         </div>
       </div>
+      {open === 'wall' && <StickerWall learner={l} onChange={onChange} onClose={() => setOpen(null)} />}
+      {open === 'shop' && <StickerShop learner={l} reason="Buy, grow or sell stickers" onChange={onChange} onClose={() => setOpen(null)} closeLabel="Back to my album" />}
     </div>
   )
 }
@@ -149,7 +172,8 @@ function RarityKey() {
   )
 }
 
-function SetPage({ set, learner, owned, onBuy, onMystery }: {
+function SetPage({ set, learner, owned, onBuy, onMystery, canBuyOnly = false }: {
+  canBuyOnly?: boolean
   set: StickerSet
   learner: Learner
   owned: Set<string>
@@ -159,6 +183,8 @@ function SetPage({ set, learner, owned, onBuy, onMystery }: {
   const p = setProgress(learner, set, owned)
   const full = learner.stickers.length >= MAX_STICKERS
   const canMystery = !p.complete && !full && learner.spendable_stars >= MYSTERY_COST
+  const items = canBuyOnly ? set.items.filter((it) => !owned.has(it.id) && it.cost <= learner.spendable_stars) : set.items
+  if (canBuyOnly && !items.length) return null
   return (
     <section aria-label={`${set.name} set`} className={`mb-4 rounded-3xl border-4 bg-white p-4 shadow-sm ${p.complete ? 'border-amber-400 ring-4 ring-amber-200' : 'border-slate-100'}`}>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -178,7 +204,7 @@ function SetPage({ set, learner, owned, onBuy, onMystery }: {
         <div className={`h-full rounded-full ${p.complete ? 'bg-amber-400' : 'bg-gradient-to-r from-fuchsia-500 to-indigo-500'}`} style={{ width: `${(p.have / p.total) * 100}%` }} />
       </div>
       <ul className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-7">
-        {set.items.map((item) => {
+        {items.map((item) => {
           const have = owned.has(item.id)
           const r = RARITY[rarityOf(item.cost)]
           const can = !have && !full && learner.spendable_stars >= item.cost
@@ -189,7 +215,7 @@ function SetPage({ set, learner, owned, onBuy, onMystery }: {
               <span className={`mt-0.5 rounded-full px-1.5 text-[10px] font-bold ${r.chip}`}>{r.label}</span>
               {!have && (
                 <button type="button" disabled={!can} onClick={() => onBuy(item)} aria-label={`Get the ${rarityOf(item.cost)} ${set.name} sticker for ${item.cost} stars`}
-                  className={`mt-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${can ? 'bg-amber-400 text-slate-900 hover:bg-amber-300' : 'cursor-not-allowed bg-slate-200 text-slate-500'}`}>
+                  className={`mt-1 rounded-full px-2.5 py-1 text-xs font-bold ${can ? 'bg-amber-400 text-slate-900 shadow ring-2 ring-amber-200 hover:bg-amber-300' : 'cursor-not-allowed bg-slate-200 text-slate-500'}`}>
                   Get · {item.cost} ⭐
                 </button>
               )}

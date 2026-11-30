@@ -58,6 +58,8 @@ export interface MockState {
   /** Accounts the admin list shows. */
   users: Record<string, unknown>[]
   terms: string
+  /** Confirmation emails sent again. */
+  resends?: number
   /** When the signed-in account was created (default: long ago). */
   accountCreated?: string
 }
@@ -104,6 +106,7 @@ export async function mockSupabase(page: Page, init: Partial<MockState> = {}): P
     const json = (data: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data), headers: { 'access-control-allow-origin': '*' } })
     if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } })
 
+    if (path === '/auth/v1/resend') { state.resends = (state.resends ?? 0) + 1; return json({}) }
     if (path === '/auth/v1/signup') { state.signups += 1; return json({ id: 'new', email: body?.email, identities: [{}] }) }
     if (path === '/auth/v1/token') return json(session(body?.email === 'admin@example.com' || state.admin ? ['passkey'] : ['password']))
     if (path === '/auth/v1/user') return json(user())

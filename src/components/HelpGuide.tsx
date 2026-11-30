@@ -91,6 +91,10 @@ export function HelpGuide({ onClose, start = 'rules', highlight }: { onClose: ()
               <li>New accounts see a “Getting started” list on the learner list: add a learner, save a passkey, save Language Stars to your Home Screen, then play the first round. Skip any optional step, or tap Hide.</li>
               <li>To save it as an app later: ⚙️ Account → Save Language Stars as an app.</li>
             </Section>
+            <Section title="🗣️ Noisy room">
+              <li>Other people talking nearby? Turn on <b>Hold to talk</b> in the ⋯ menu. Iris only listens while you hold the 🎤 button (or Return / Enter), then let go.</li>
+              <li>Tired of the browser asking for the microphone? After the first round, Iris shows how to set your browser to always allow it.</li>
+            </Section>
             <Section title="💬 Feedback">
               <li>Tap <b>💬 Feedback</b> (on the learner list, at the top of Help, or in the ⋯ menu while practicing). Type your message, or tap <b>🎤 Speak</b> and say it.</li>
               <li>Tick “You can email me back” if you’d like an answer by email.</li>

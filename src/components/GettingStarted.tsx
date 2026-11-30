@@ -10,7 +10,7 @@ import { gettingStartedKey, setupGuideActive } from '../lib/gettingStarted'
 type StepId = 'account' | 'learner' | 'passkey' | 'install' | 'play'
 
 /**
- * "Getting started" on the learner list for a new account: account ✓ → add a learner → save a passkey
+ * "Getting started" on the learner list for a new account: account ✓ → save a passkey → add a learner
  * → save the app to the Home Screen → play the first round. Optional steps can be skipped; the card
  * goes away when everything is done or it's hidden (remembered on this device, per account).
  */
@@ -54,16 +54,16 @@ export function GettingStarted({ account, learners, onAddLearner, onPlay }: {
 
   const steps: { id: StepId; icon: string; title: string; text: string; done: boolean; optional?: boolean; action?: React.ReactNode }[] = [
     { id: 'account', icon: '✉️', title: 'Create your account', text: 'Done: your email is confirmed and you’re signed in.', done: true },
+    ...(passkeys === null ? [] : [{
+      id: 'passkey' as const, icon: '🔑', title: 'Save a passkey', optional: true, done: Boolean(passkeys),
+      text: `Do this first: sign in with ${W.how} instead of a password from now on. Kids’ profiles need it (or a code) to open, so it saves a step when you add your learners next.`,
+      action: <button type="button" className="btn-primary btn-sm" disabled={busy || passkeys === undefined} onClick={() => void savePasskey()}>{busy ? `Waiting for ${W.unlock}…` : 'Save a passkey'}</button>,
+    }]),
     {
       id: 'learner', icon: '🧒', title: 'Add a learner', done: learners.length > 0,
       text: 'Add yourself, or each child. Each learner picks what to practice: reading, spelling or a language.',
       action: <button type="button" className="btn-primary btn-sm" onClick={onAddLearner}>+ Add learner</button>,
     },
-    ...(passkeys === null ? [] : [{
-      id: 'passkey' as const, icon: '🔑', title: 'Save a passkey', optional: true, done: Boolean(passkeys),
-      text: `Next time, sign in with ${W.how} instead of a password. It also unlocks kids’ profiles without codes.`,
-      action: <button type="button" className="btn-primary btn-sm" disabled={busy || passkeys === undefined} onClick={() => void savePasskey()}>{busy ? `Waiting for ${W.unlock}…` : 'Save a passkey'}</button>,
-    }]),
     {
       id: 'install', icon: '📲', title: 'Save it to your Home Screen', optional: true, done: inApp || installed,
       text: 'It opens full screen like an app, so it’s one tap to practice.',
