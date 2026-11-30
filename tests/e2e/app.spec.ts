@@ -1106,3 +1106,22 @@ test('noisy room: “More tips” explains what to change and can turn on Hold t
   await help.getByRole('button', { name: '🗣️ Turn on Hold to talk' }).click()
   await expect(page.getByTestId('hold-to-talk')).toBeVisible()
 })
+
+test('the word stays covered until the microphone is really listening, then “Go!”', async ({ page }) => {
+  await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan' })] })
+  await page.addInitScript(() => {
+    const w = window as unknown as { __audioDelay: number; __gates: string[] }
+    w.__audioDelay = 400
+    w.__gates = []
+    new MutationObserver(() => {
+      const g = document.querySelector('[data-gate]')?.getAttribute('data-gate')
+      if (g && w.__gates[w.__gates.length - 1] !== g) w.__gates.push(g)
+    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-gate'] })
+  })
+  await signIn(page)
+  await page.getByRole('button', { name: 'Play as Ethan' }).click()
+  await page.getByRole('button', { name: /Listen|Start/ }).first().click()
+  const gates = () => page.evaluate(() => (window as unknown as { __gates: string[] }).__gates.join(','))
+  await expect.poll(gates, { timeout: 12000 }).toMatch(/waiting,go/)
+  await expect(page.locator('[data-gate="off"]')).toHaveCount(1, { timeout: 4000 })
+})

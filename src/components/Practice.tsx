@@ -29,6 +29,7 @@ import { SubjectTabs } from './practice/SubjectTabs'
 import { useBackgroundMic } from './practice/useBackgroundMic'
 import { QuizCard } from './practice/QuizCard'
 import { ReadingWord } from './practice/ReadingWord'
+import { ReadyGate, type GateState } from './practice/ReadyGate'
 import { SpanishCard } from './practice/SpanishCard'
 import { SpellingCard } from './practice/SpellingCard'
 import { RoundCelebration, type Celebration } from './practice/RoundCelebration'
@@ -73,6 +74,33 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
   const [index, setIndex] = useState(0)
   const [feedback, setFeedback] = useState<{ title: string; sub: string; tone: Tone }>({ title: 'Say the word out loud!', sub: `Press ${isMac ? 'Return' : 'Enter'} or tap Listen Now`, tone: 'neutral' })
   const [mic, setMic] = useState<{ state: MicState; label: string }>({ state: 'idle', label: 'Listen Now' })
+  // The word stays covered while the microphone opens, then shows with "Go!" (never longer than 4 s).
+  const [gate, setGate] = useState<GateState>('off')
+  const gateTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const onMicState = (state: MicState) => {
+    if (state === 'warming') {
+      clearTimeout(gateTimer.current)
+      setGate('waiting')
+      gateTimer.current = setTimeout(() => setGate('off'), 4000)
+    } else if (state === 'listening') {
+      // Started; sound usually follows a moment later (audioLive). If the browser never says so, go anyway.
+      setGate((g) => {
+        if (g === 'waiting') {
+          clearTimeout(gateTimer.current)
+          gateTimer.current = setTimeout(() => goNow(), 700)
+        }
+        return g
+      })
+    } else {
+      clearTimeout(gateTimer.current)
+      setGate('off')
+    }
+  }
+  const goNow = () => {
+    clearTimeout(gateTimer.current)
+    setGate((g) => (g === 'waiting' ? 'go' : g))
+    gateTimer.current = setTimeout(() => setGate((g) => (g === 'go' ? 'off' : g)), 1300)
+  }
   const [revealed, setRevealed] = useState(false)
   const [soundHint, setSoundHint] = useState<string | null>(null)
   const [asks, setAsks] = useState(0)
@@ -541,7 +569,7 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
   useEffect(() => {
     const engine = new PracticeEngine({
       feedback: (title, sub, tone) => setFeedback({ title, sub, tone }),
-      mic: (state, label) => setMic({ state, label: label ?? (state === 'listening' ? 'Listening...' : 'Listen Now') }),
+      mic: (state, label) => { setMic({ state, label: label ?? (state === 'listening' ? 'Listening...' : 'Listen Now') }); onMicState(state) },
       solved: (heard, coached) => solvedCb.current(heard, coached),
       advance: (afterCoach) => {
         // The coach gave up on this word: it counts as tried, not said (stretch items don't count).
@@ -564,6 +592,7 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
       showPhrase: () => setPhraseShown(true),
       noisy: () => { if (local.get('hold-to-talk-offer') !== 'no') setNoisyOffer(true) },
       selfCheck: (on) => setSelfCheck(on),
+      audioLive: () => goNow(),
       micTrouble: (kind) => setMicHelp((cur) => cur ?? kind),
       log,
     }, { holdToTalk: local.get('hold-to-talk') === '1' })
@@ -861,7 +890,7 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
         </div>
 
         <section className={`relative flex w-full max-w-2xl flex-col items-center justify-center rounded-3xl border-4 bg-white/95 p-6 text-center shadow-xl backdrop-blur-md transition-all duration-300 sm:p-8 ${success ? 'border-emerald-400' : 'border-indigo-100'}`}>
-          {item && reading && <ReadingWord item={item} tileKey={`${learner.id}-${index}-${item.key}`} />}
+          {item && reading && <ReadyGate state={holdToTalk ? 'off' : gate}><ReadingWord item={item} tileKey={`${learner.id}-${index}-${item.key}`} /></ReadyGate>}
 
           {item?.spell && spellingMode && (
             <SpellingCard item={item} revealed={revealed} spelled={spelled} spellMiss={spellMiss} success={success} beeInfo={beeInfo}
@@ -869,13 +898,23 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
               keyboardActive={!anyModal} onStartOver={() => engineRef.current?.retryWord()} onTypeInstead={() => { engineRef.current?.startTyping(); setTyping('') }} />
           )}
 
-          {item?.spanish && spanish && <SpanishCard language={lang?.name ?? 'Spanish'} spanish={item.spanish} revealed={revealed} onReveal={() => setRevealed(true)} phraseShown={phraseShown} soundHint={soundHint} />}
+          {item?.spanish && spanish && <ReadyGate state={holdToTalk ? 'off' : gate}><SpanishCard language={lang?.name ?? 'Spanish'} spanish={item.spanish} revealed={revealed} onReveal={() => setRevealed(true)} phraseShown={phraseShown} soundHint={soundHint} /></ReadyGate>}
 
           {quiz && <QuizCard quiz={quiz} onAnswer={answerQuiz} />}
 
           <div role="status" aria-live="polite" className={`mt-2 mb-5 ${quiz ? 'hidden' : ''} w-full max-w-lg rounded-2xl border px-4 py-3 transition-colors ${toneClass[feedback.tone]}`}>
-            <div className="font-kids text-lg font-bold sm:text-xl">{feedback.title}</div>
-            <div className="mt-0.5 text-xs opacity-80 sm:text-sm">{feedback.sub}</div>
+            {gate === 'waiting' && !holdToTalk && (reading || spanish) && feedback.tone === 'listening' ? (
+              // The word stays hidden here too until Iris is listening.
+              <>
+                <div className="font-kids text-lg font-bold sm:text-xl">🎤 Get ready…</div>
+                <div className="mt-0.5 text-xs opacity-80 sm:text-sm">The word appears as soon as Iris is listening.</div>
+              </>
+            ) : (
+              <>
+                <div className="font-kids text-lg font-bold sm:text-xl">{feedback.title}</div>
+                <div className="mt-0.5 text-xs opacity-80 sm:text-sm">{feedback.sub}</div>
+              </>
+            )}
           </div>
 
           <div className={`grid w-full max-w-lg grid-cols-2 gap-2.5 sm:gap-3 ${quiz ? 'hidden' : ''}`}>

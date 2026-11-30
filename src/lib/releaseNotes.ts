@@ -12,6 +12,14 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.15.5',
+    date: '2026-11-29',
+    title: 'Read when Iris is ready',
+    items: [
+      '🎤 The word stays covered (“Getting the microphone ready…”) until the microphone is really listening, then shows with “Go! Iris is listening”, so the first thing you say isn’t missed. It never waits more than 4 seconds, and Hold to talk shows the word right away.',
+    ],
+  },
+  {
     version: '1.15.4',
     date: '2026-11-29',
     title: 'Help when the microphone struggles',

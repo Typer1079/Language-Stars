@@ -2,6 +2,15 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.15.5 — 2026-11-29
+No database update.
+- **Ready gate** (`practice/ReadyGate.tsx`): reading words and language prompts are blurred with
+  "Getting the microphone ready…" while the microphone opens (mic state `warming`), and the status box
+  says "Get ready…" instead of the word. New engine hook `audioLive` (on `onaudiostart`, or at once when
+  the recognizer is already running) shows the word with "🎤 Go! Iris is listening" for 1.3 s. Falls
+  back to showing it 0.7 s after `onstart` if the browser never reports audio, and after 4 s at most.
+  Off for Hold to talk and Spelling Bee.
+
 ## 1.15.4 — 2026-11-29
 No database update.
 - **Microphone help** (`MicHelp` reasons `busy`, `nostart`, `quiet`, `noisy`, via the new engine hook

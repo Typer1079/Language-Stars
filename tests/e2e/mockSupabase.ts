@@ -285,7 +285,7 @@ window.__recs = 0;
 class FakeRec { constructor(){ this.lang='en-US'; window.__rec=this; window.__recs++; this.running=false; this.results=[] }
   start(){ if(this.running) throw new DOMException('already started', 'InvalidStateError'); this.running=true; this.results=[];
     if ((window.__noLangs||[]).includes(this.lang)) { setTimeout(()=>{ this.running=false; this.onerror&&this.onerror({error: window.__noLangsError || 'service-not-allowed'}); this.onend&&this.onend() },10); return }
-    setTimeout(()=>this.onstart&&this.onstart(),10) }
+    setTimeout(()=>{ this.onstart&&this.onstart(); const d = window.__audioDelay ?? 0; setTimeout(()=>{ if (this.running) this.onaudiostart&&this.onaudiostart() }, d) },10) }
   stop(){ if(!this.running) return; this.running=false; setTimeout(()=>this.onend&&this.onend(),10) }
   abort(){ window.__aborts++; this.stop() } }
 window.SpeechRecognition = FakeRec;

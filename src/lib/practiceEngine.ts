@@ -74,6 +74,8 @@ export interface EngineHooks {
    * quiet (on, but nothing is heard). Each is raised once per practice session.
    */
   micTrouble?(kind: 'busy' | 'nostart' | 'quiet'): void
+  /** Sound is actually coming in from the microphone now (not just "starting"). */
+  audioLive?(): void
 }
 
 const LISTEN_MS = 5200
@@ -768,7 +770,10 @@ export class PracticeEngine {
       this.hooks.mic('listening', 'Listening...')
       this.hooks.log('MIC_STARTED', `lang=${r.lang}`)
     }
-    r.onaudiostart = () => this.hooks.log('MIC_AUDIO')
+    r.onaudiostart = () => {
+      this.hooks.log('MIC_AUDIO')
+      if (this.listening && !this.coachSpeaking) this.hooks.audioLive?.()
+    }
     r.onnomatch = () => this.hooks.log('MIC_NOMATCH')
     r.onspeechstart = () => {
       // Voice heard but this language never returns any words (some browsers just stay silent for a
@@ -934,6 +939,7 @@ export class PracticeEngine {
         // Already listening: just ignore anything said before this turn.
         this.baseline = this.seenResults
         this.hooks.mic('listening', 'Listening...')
+        this.hooks.audioLive?.()
         return
       }
       // Language changed (Reading <-> Spanish): restart; onend starts it again.
