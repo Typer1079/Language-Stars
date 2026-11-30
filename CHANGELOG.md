@@ -2,6 +2,12 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.15.2 — 2026-11-29
+- **Subject buttons** (`SubjectSwitch`): the phone layout is used at every width. Reading and Spelling
+  share the first row; the Languages button is a full-width second row (56 px, flag, full language
+  name, level, "🌍 8 languages ▾") on the learner card and the practice screen. The language list
+  uses 2 columns on the card and 3 in practice, with larger names.
+
 ## 1.15.1 — 2026-11-29
 - **Learner card**: the 📒 album chip, 🛂 stamps chip and 🖼️ stickers button are replaced by one
   collection button beside 📈 (aria-label "<name>'s collection: …") showing both counts. Adults

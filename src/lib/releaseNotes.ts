@@ -12,6 +12,14 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.15.2',
+    date: '2026-11-29',
+    title: 'A roomier language button',
+    items: [
+      '🌍 On every screen size, the language button is now a full-width row under Reading and Spelling, with the flag, language name, level and “8 languages ▾”, the same as on phones.',
+    ],
+  },
+  {
     version: '1.15.1',
     date: '2026-11-29',
     title: 'One collection button',
