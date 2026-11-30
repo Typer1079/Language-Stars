@@ -20,3 +20,12 @@ describe('sticker levels and the saved wall view', () => {
     expect(cleanRewards({ wall: [1, 2] }).wall).toBeUndefined()
   })
 })
+
+describe('collection start', () => {
+  it('adults start with the passport, children with stickers', async () => {
+    const { startsWithPassport } = await import('./album')
+    expect(startsWithPassport({ age_group: 'adult' })).toBe(true)
+    expect(startsWithPassport({ age_group: '5-6' })).toBe(false)
+    expect(startsWithPassport({ age_group: '9+' })).toBe(false)
+  })
+})

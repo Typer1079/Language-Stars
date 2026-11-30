@@ -70,6 +70,7 @@ export function HelpGuide({ onClose, start = 'rules', highlight }: { onClose: ()
               <li>🔥 Say 3 in a row on your own for a streak. From 5 in a row, every word earns double stars until you need help.</li>
             </Section>
             <Section title="📒 Collect them all!">
+              <li><b>Collection button</b> (on each learner card, next to 📈): stickers, passport stamps, quests and the star map in one place. Adults start on the passport; children on the sticker album. 🖼️ My wall and 🏪 Shop are at the top.</li>
               <li><b>Sticker album:</b> every shop pack is a set. Missing stickers show as shadows; fill the gaps from the album or try a 🎁 Mystery sticker ({'2'} ⭐, always one you don’t have yet).</li>
               <li><b>Rarity:</b> Common (1 ⭐), Rare (2 ⭐), Epic (3 ⭐). <b>Legendary</b> stickers can’t be bought: earn them by finishing a set, reaching big levels or star milestones, then put them on your wall for free.</li>
               <li><b>Passport:</b> a stamp at Levels 5, 10, 20 and 30 in every language, and 10, 25, 50, 75 and 100 in Reading and Spelling Bee.</li>

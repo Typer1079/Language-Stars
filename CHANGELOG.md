@@ -2,6 +2,15 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.15.1 — 2026-11-29
+- **Learner card**: the 📒 album chip, 🛂 stamps chip and 🖼️ stickers button are replaced by one
+  collection button beside 📈 (aria-label "<name>'s collection: …") showing both counts. Adults
+  (`age_group === 'adult'`, `startsWithPassport()`) see stamps first and open on the Passport tab;
+  children see stickers first and open on the Sticker album. The wall opens from the collection
+  (🖼️ My wall), so the picker no longer has its own wall dialog.
+- **Collection tabs**: adults Passport → Quests & badges → Star map → Sticker album; children
+  Sticker album → Passport → Quests & badges → Star map.
+
 ## 1.15.0 — 2026-11-29
 No database update.
 - **Sign-up**: after "Create account" the whole screen becomes "Check your email" (`CheckEmail` in

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   buyFromAlbum, buyMystery, GREETING, isLegend, LEGENDS, MYSTERY_COST, ownedIds, passportStamps, placeLegend, RARITY, rarityOf,
   SETS, setProgress, stampLevels, type StickerSet,
+  startsWithPassport,
 } from '../lib/album'
 import { availableSubjects } from '../lib/learnersApi'
 import { playChime } from '../lib/sfx'
@@ -18,7 +19,7 @@ export type AlbumTab = 'stickers' | 'passport' | 'goals' | 'sky'
  * "Say it. Star it. Collect it!" The sticker album (sets, rarity, legendary stickers, mystery
  * stickers) and the passport (a stamp for each milestone level). Outside practice, no microphone.
  */
-export function Album({ learner, onChange, onClose, start = 'stickers', family = [], onGift }: {
+export function Album({ learner, onChange, onClose, start, family = [], onGift }: {
   learner: Learner
   onChange: (l: Learner) => void
   onClose: () => void
@@ -28,7 +29,9 @@ export function Album({ learner, onChange, onClose, start = 'stickers', family =
   onGift?: (toId: string, stickerId: string) => boolean
 }) {
   const l = learner
-  const [tab, setTab] = useState<AlbumTab>(start)
+  // Grown-ups start with the passport and quests; younger children with stickers.
+  const grown = startsWithPassport(l)
+  const [tab, setTab] = useState<AlbumTab>(start ?? (grown ? 'passport' : 'stickers'))
   const [toast, setToast] = useState('')
   const [open, setOpen] = useState<'wall' | 'shop' | null>(null)
   const [canBuyOnly, setCanBuyOnly] = useState(false)
@@ -73,10 +76,13 @@ export function Album({ learner, onChange, onClose, start = 'stickers', family =
           </div>
         </div>
         <div className="mx-auto mt-3 flex max-w-5xl gap-2 overflow-x-auto" role="tablist" aria-label="Collection">
-          <Tab on={tab === 'stickers'} onClick={() => setTab('stickers')}>📒 Sticker album <span className="opacity-70">{collected}/{total}</span></Tab>
-          <Tab on={tab === 'passport'} onClick={() => setTab('passport')}>🛂 Passport <span className="opacity-70">{stampsEarned}/{stamps.length}</span></Tab>
-          <Tab on={tab === 'goals'} onClick={() => setTab('goals')}>🎯 Quests &amp; badges</Tab>
-          <Tab on={tab === 'sky'} onClick={() => setTab('sky')}>🌌 Star map</Tab>
+          {(grown ? ['passport', 'goals', 'sky', 'stickers'] as const : ['stickers', 'passport', 'goals', 'sky'] as const).map((id) => (
+            <Tab key={id} on={tab === id} onClick={() => setTab(id)}>
+              {id === 'stickers' ? <>📒 Sticker album <span className="opacity-70">{collected}/{total}</span></>
+                : id === 'passport' ? <>🛂 Passport <span className="opacity-70">{stampsEarned}/{stamps.length}</span></>
+                : id === 'goals' ? <>🎯 Quests &amp; badges</> : <>🌌 Star map</>}
+            </Tab>
+          ))}
           <span className="mx-1 w-px shrink-0 self-stretch bg-slate-200" aria-hidden="true" />
           <button type="button" onClick={() => setOpen('wall')}
             className="shrink-0 whitespace-nowrap rounded-full border-2 border-fuchsia-300 bg-white px-3 py-1.5 text-sm font-bold text-fuchsia-800 hover:bg-fuchsia-50">🖼️ My wall</button>

@@ -193,3 +193,8 @@ export function giftSticker(from: Learner, to: Learner, stickerId: string, rand:
   if (chain && st.evo) Object.assign(moved, { emoji: chain.stages[0][0], label: chain.stages[0][1] })
   return { from: { ...from, stickers: from.stickers.filter((s) => s.id !== stickerId) }, to: { ...to, stickers: [...to.stickers, moved] } }
 }
+
+/** Adult learners start their collection with the passport and quests; children start with stickers. */
+export function startsWithPassport(l: Pick<Learner, 'age_group'>): boolean {
+  return l.age_group === 'adult'
+}

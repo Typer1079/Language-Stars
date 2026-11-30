@@ -12,6 +12,15 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.15.1',
+    date: '2026-11-29',
+    title: 'One collection button',
+    items: [
+      '🎒 The sticker album, passport stamps and sticker wall buttons on each learner card are now one Collection button that shows both counts.',
+      '🛂 Adults open their collection on the passport, with quests next; children open on the sticker album. Every tab is still one tap away, and My wall and Shop are at the top.',
+    ],
+  },
+  {
     version: '1.15.0',
     date: '2026-11-29',
     title: 'Easier sign-up, and listening in busy rooms',
