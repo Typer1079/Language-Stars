@@ -12,6 +12,15 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.15.6',
+    date: '2026-11-29',
+    title: 'iPhone microphone that goes quiet',
+    items: [
+      '🎤 If the microphone is on but no words come back for 12 seconds (seen in the iPhone Home Screen app), Iris starts the listening fresh. For Tagalog it moves from Philippine English to US English. If it still hears nothing, a help screen suggests Hold to talk or opening Language Stars in Safari.',
+      '📖 Reading: 6-letter words the phone writes with another vowel now count (“proxies” for praxis).',
+    ],
+  },
+  {
     version: '1.15.5',
     date: '2026-11-29',
     title: 'Read when Iris is ready',

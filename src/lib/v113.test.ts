@@ -29,3 +29,12 @@ describe('collection start', () => {
     expect(startsWithPassport({ age_group: '9+' })).toBe(false)
   })
 })
+
+describe('reading: 6-letter vowel slips', () => {
+  it('counts what the phone writes for words it doesn’t know', async () => {
+    const { isWordMatch } = await import('./match')
+    expect(isWordMatch('Proxies', 'praxis')).toBe(true)
+    expect(isWordMatch('Practice', 'praxis')).toBe(false)
+    expect(isWordMatch('ladder', 'letter')).toBe(false)
+  })
+})

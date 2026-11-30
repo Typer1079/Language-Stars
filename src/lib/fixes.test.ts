@@ -36,7 +36,7 @@ describe('known fixes clear the admin problem list', () => {
     expect(fixStatus(REPORTS[2], '1.12.0 (build 66)')?.state).toBe('fixed')
   })
   it('a report sent from the fixed version stays pending', () => {
-    expect(fixStatus({ ...REPORTS[0], app_version: '1.15.3 (build 76)' }, '1.15.3')).toBeNull()
+    expect(fixStatus({ ...REPORTS[0], app_version: '1.15.6 (build 79)' }, '1.15.6')).toBeNull()
     expect(fixStatus({ ...REPORTS[2], app_version: '1.12.0' }, '1.13.1')).toBeNull()
     expect(fixStatus(r({ kind: 'error', detail: 'TypeError: x is undefined' }), '1.13.1')).toBeNull()
   })
@@ -116,5 +116,19 @@ describe('English listening: word by word (Nov 29, 1.15.0 reports)', () => {
     expect(ok('Maga', 'magandang gabi')).toBe(false)
     expect(ok('Thank you', 'salamat')).toBe(false)
     expect(ok('Since', 'pasensya na')).toBe(false)
+  })
+})
+
+describe('reports copied Nov 29, 9:32 PM', () => {
+  const app = 'iPhone · iOS 18.7 · Safari · Home Screen app'
+  const reports: R[] = [
+    r({ kind: 'mic', mode: 'tagalog', detail: 'MIC_ERR audio-capture', device: app, app_version: '1.15.4 (build 76)', log: 'MIC_ERR — aborted\nMIC_STARTED — lang=en-PH\nMIC_AUDIO\nMIC_ERR — audio-capture' }),
+    r({ mode: 'tagalog', item: 'goodbye → paalam', device: app, app_version: '1.15.4', log: 'MIC_LANG — fil-PH not available here\nMIC_STARTED — lang=en-PH\nMIC_AUDIO\nMIC_ERR — aborted' }),
+    r({ mode: 'tagalog', item: 'please → pakiusap', device: app, app_version: '1.15.3', log: 'MIC_STARTED — lang=en-US\nMIC_AUDIO' }),
+    r({ mode: 'tagalog', item: 'excuse me → mawalang-galang na', device: app, app_version: '1.15.3', log: 'MIC_LANG\nMIC_AUDIO\nHEARD — "Put alarm"' }),
+    r({ kind: 'gave_up', mode: 'reading', item: 'praxis', device: 'Mac · Safari', app_version: '1.15.1' }),
+  ]
+  it('all clear once 1.15.6 is live', () => {
+    expect(reports.map((p) => fixStatus(p, '1.15.6 (build 79)')?.state)).toEqual(Array(reports.length).fill('fixed'))
   })
 })

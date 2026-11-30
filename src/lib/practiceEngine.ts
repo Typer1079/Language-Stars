@@ -131,6 +131,9 @@ export class PracticeEngine {
   /** "no-speech" endings in a row without hearing anything. */
   private quietEnds = 0
   private troubleShown = new Set<string>()
+  /** Sound is coming in but no words at all (iPhone Home Screen app after Iris talks, or a silent language). */
+  private silentTimer: ReturnType<typeof setTimeout> | undefined
+  private silentRuns = 0
   private holdMode = false
   private holding = false
   private releaseTimer: ReturnType<typeof setTimeout> | undefined
@@ -370,6 +373,25 @@ export class PracticeEngine {
     this.hooks.micTrouble?.(kind)
   }
 
+  private onSilentMic(r: RecognitionLike) {
+    if (!this.listening || this.solved || this.paused || this.coachSpeaking || r !== this.recognition) return
+    this.silentRuns += 1
+    this.hooks.log('MIC_SILENT', `no words for 12s (lang=${r.lang}, time ${this.silentRuns})`)
+    if (this.lang && r.lang !== 'en-US' && !this.langResults) {
+      this.languageUnavailable(r, 'no words for 12 s')
+      return
+    }
+    if (this.silentRuns >= 2) this.trouble('quiet')
+    // A fresh recognizer often fixes a stuck one (iPhone).
+    r.onend = null
+    try { r.abort() } catch { /* not running */ }
+    this.recognition = null
+    this.recActive = false
+    this.micOn = false
+    clearTimeout(this.micTimer)
+    this.micTimer = setTimeout(() => { if (this.listening && !this.solved && !this.paused) this.startRecognition() }, 300)
+  }
+
   /** "I said it": the learner says they said it (English listening can't hear this language well). Counts as helped. */
   selfCheck() {
     if (this.solved || !this.item) return
@@ -525,6 +547,7 @@ export class PracticeEngine {
     this.gen++
     clearTimeout(this.pauseMicTimer)
     clearTimeout(this.releaseTimer)
+    clearTimeout(this.silentTimer)
     this.dropCleanMic()
     if (this.recognition) {
       this.recognition.onend = null
@@ -773,6 +796,10 @@ export class PracticeEngine {
     r.onaudiostart = () => {
       this.hooks.log('MIC_AUDIO')
       if (this.listening && !this.coachSpeaking) this.hooks.audioLive?.()
+      // If 12 s of listening bring back no words at all, the recognizer is stuck: start a fresh one
+      // (or move on to the next fallback language); the second time, show microphone help.
+      clearTimeout(this.silentTimer)
+      this.silentTimer = setTimeout(() => this.onSilentMic(r), (globalThis as { __silentMs?: number }).__silentMs ?? 12_000)
     }
     r.onnomatch = () => this.hooks.log('MIC_NOMATCH')
     r.onspeechstart = () => {
@@ -785,6 +812,8 @@ export class PracticeEngine {
       if (this.listening && !this.coachSpeaking) this.hooks.mic('listening', 'Hearing voice...')
     }
     r.onresult = (event) => {
+      clearTimeout(this.silentTimer)
+      this.silentRuns = 0
       this.seenResults = event.results.length
       this.langResults = true
       this.quietEnds = 0
@@ -901,6 +930,7 @@ export class PracticeEngine {
       }
     }
     r.onend = () => {
+      clearTimeout(this.silentTimer)
       this.recActive = false
       this.micOn = false
       clearTimeout(this.startWatchdog)
@@ -921,6 +951,7 @@ export class PracticeEngine {
     if (!this.lang || UNSUPPORTED_SPEECH.has(r.lang)) return
     UNSUPPORTED_SPEECH.add(r.lang)
     this.silentSpeech = 0 // give the next language its own 3 tries
+    this.silentRuns = 0
     this.hooks.log('MIC_LANG', `${r.lang} not available here (${why}), listening in ${listeningLang(r.lang)}`)
     this.hooks.feedback(`Say "${this.item?.spanish?.en ?? ''}" in ${this.lang.name}!`,
       `This browser can’t listen in ${this.lang.name}, so Iris listens in English. Say it slowly and clearly.`, 'listening')

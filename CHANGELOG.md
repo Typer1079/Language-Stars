@@ -2,6 +2,18 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.15.6 — 2026-11-29
+Problem reports of Nov 29, 9:32 PM. No database update.
+- **Silent recognizer watchdog** (`onSilentMic`): 12 s after `onaudiostart` with no result at all
+  (logged `MIC_SILENT`): a fallback language moves on (en-PH → en-US: the iPhone reports showed
+  en-PH returning nothing for 40 s); otherwise the recognizer is thrown away and a fresh one started
+  (the iPhone Home Screen app gets stuck after Iris speaks); the second time, the "Iris can't hear
+  you" help opens, now with "Turn on Hold to talk" and a Home Screen app tip (use Safari, or Hold to
+  talk, which starts the microphone fresh on each hold).
+- **Reading**: 6-letter words match a heard word of similar length with the same first letter and the
+  same sound outline (vowels can differ): "proxies" for praxis.
+- **Known fixes**: `silent-recognizer`, `english-letters-refresh`, `six-letter-vowel-slip` (1.15.6).
+
 ## 1.15.5 — 2026-11-29
 No database update.
 - **Ready gate** (`practice/ReadyGate.tsx`): reading words and language prompts are blurred with

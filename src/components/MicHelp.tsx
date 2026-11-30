@@ -82,6 +82,7 @@ function troubleTips(reason: 'busy' | 'nostart' | 'quiet' | 'noisy', w: Where, l
           'Hold the device about a forearm’s length away, and make sure a case, hand or sticker isn’t covering the microphone.',
           'Speak a little louder, one word at a time.',
           ...(englishNote ? [englishNote] : []),
+          ...(w === 'ios-app' ? ['On iPhone, the Home Screen app sometimes stops hearing after Iris talks. Turn on Hold to talk (it starts the microphone fresh each time you hold), or open Language Stars in Safari instead.'] : []),
           'Still nothing? Tap “Ask for the microphone again”.',
         ],
       }
@@ -152,8 +153,8 @@ export function MicHelp({ reason, onGranted, onClose, onHoldToTalk, language }: 
         )}
         {status === 'still' && <Notice tone="warn" className="mt-3">{tips ? 'The browser still won’t give the microphone. Follow the steps above, then reload.' : 'Still blocked. Follow the steps above, then reload.'}</Notice>}
         <div className="mt-4 grid gap-2 sm:grid-cols-2">
-          {reason === 'noisy' && onHoldToTalk && <button type="button" className="btn-primary sm:col-span-2" onClick={onHoldToTalk}>🗣️ Turn on Hold to talk</button>}
-          <button type="button" className={reason === 'noisy' ? 'btn-secondary' : 'btn-primary'} disabled={status === 'asking'} onClick={askAgain}>
+          {(reason === 'noisy' || reason === 'quiet') && onHoldToTalk && <button type="button" className="btn-primary sm:col-span-2" onClick={onHoldToTalk}>🗣️ Turn on Hold to talk</button>}
+          <button type="button" className={(reason === 'noisy' || reason === 'quiet') && onHoldToTalk ? 'btn-secondary' : 'btn-primary'} disabled={status === 'asking'} onClick={askAgain}>
             {status === 'asking' ? 'Asking…' : tips ? '🎤 Ask for the microphone again' : 'Ask again'}
           </button>
           <button type="button" className="btn-secondary" onClick={() => window.location.reload()}>Reload page</button>

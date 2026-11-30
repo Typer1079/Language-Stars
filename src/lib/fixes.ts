@@ -79,6 +79,21 @@ export const KNOWN_FIXES: KnownFix[] = [
     title: 'Tagalog/Farsi in Safari: word-by-word sound matching (“my god dang … Gabby” = magandang gabi) and an “I said it” button after 3 close tries',
     match: (p) => SPEECHLESS.has(p.mode ?? '') && (/Safari/.test(p.device ?? '') || /MIC_LANG/.test(text(p))) && struggle(p.kind),
   },
+  {
+    id: 'silent-recognizer', version: '1.15.6',
+    title: 'iPhone Home Screen app: microphone on but no words come back. After 12 s the app starts a fresh recognizer (and moves Tagalog from Philippine to US English), then shows help with Hold to talk',
+    match: (p) => /iPhone|iPad/.test(p.device ?? '') && (struggle(p.kind) || (p.kind === 'mic' && /audio-capture/.test(text(p)))) && /MIC_AUDIO/.test(text(p)) && !/HEARD/.test(text(p).replace(/^Target.*$/m, '')),
+  },
+  {
+    id: 'english-letters-refresh', version: '1.15.6',
+    title: 'Tagalog/Farsi through English: a stuck recognizer is restarted after 12 s with no words, and help (Hold to talk, “I said it”) shows sooner',
+    match: (p) => SPEECHLESS.has(p.mode ?? '') && (/Safari/.test(p.device ?? '') || /MIC_LANG/.test(text(p))) && struggle(p.kind),
+  },
+  {
+    id: 'six-letter-vowel-slip', version: '1.15.6',
+    title: 'Reading: 6-letter words the phone writes with another vowel now count (“proxies” for praxis)',
+    match: (p) => p.mode === 'reading' && struggle(p.kind) && /^[a-z]{6}$/i.test((p.item ?? '').trim()),
+  },
 ]
 
 /** "1.9.0 (build 63 · …)" → [1, 9, 0]; missing → [0, 0, 0]. */

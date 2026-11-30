@@ -1125,3 +1125,19 @@ test('the word stays covered until the microphone is really listening, then “G
   await expect.poll(gates, { timeout: 12000 }).toMatch(/waiting,go/)
   await expect(page.locator('[data-gate="off"]')).toHaveCount(1, { timeout: 4000 })
 })
+
+test('microphone on but no words at all: Tagalog moves from Philippine to US English, then a fresh recognizer, then help', async ({ page }) => {
+  await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', mode: 'tagalog' })] })
+  await page.addInitScript(() => { Object.assign(window, { __noLangs: ['fil-PH'], __silentMs: 900 }) })
+  await signIn(page)
+  await page.getByRole('button', { name: 'Play as Ethan' }).click()
+  await page.getByRole('button', { name: /Listen|Start/ }).first().click()
+  const lang = () => page.evaluate(() => (window as unknown as { __rec?: { lang: string } }).__rec?.lang ?? '')
+  const recs = () => page.evaluate(() => (window as unknown as { __recs: number }).__recs)
+  await expect.poll(lang).toBe('en-PH')
+  await expect.poll(lang, { timeout: 6000 }).toBe('en-US')
+  // US English hears nothing either: a fresh recognizer first, then help.
+  await expect.poll(recs, { timeout: 6000 }).toBeGreaterThan(1)
+  await expect(page.getByRole('dialog', { name: 'Iris can’t hear you' })).toBeVisible({ timeout: 8000 })
+  await expect(page.getByRole('dialog', { name: 'Iris can’t hear you' }).getByRole('button', { name: '🗣️ Turn on Hold to talk' })).toBeVisible()
+})

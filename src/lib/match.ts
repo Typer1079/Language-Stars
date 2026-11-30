@@ -245,6 +245,11 @@ export function isWordMatch(transcript: string, targetWord: string, variants?: s
     const j = joined.replace(/[^a-z]/g, '')
     if (editDistance(j, t) <= Math.floor(t.length * 0.2)) return true
   }
+  // 6-letter words the phone doesn't know come back with a different vowel ("praxis" → "proxies").
+  if (target.length === 6 && /^[a-z]+$/.test(target)) {
+    const tk = soundKey(target)
+    if (tk.length >= 4 && tokens.some((tok) => Math.abs(tok.length - target.length) <= 1 && tok[0] === target[0] && soundKey(tok) === tk)) return true
+  }
   // Long words the phone doesn't know turn into look-alike words ("epistemology" → "a pistol mology").
   // Compare how they sound: the consonant outline, allowing about one slip in four.
   if (target.length >= 7) {
