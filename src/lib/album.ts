@@ -145,8 +145,8 @@ export function stampLevels(s: Subject): number[] {
 
 /** A friendly hello for each passport page. */
 export const GREETING: Partial<Record<Mode, string>> = {
-  reading: 'Happy reading!', spelling: 'Bee brilliant!', spanish: '¡Hola!', french: 'Bonjour !', portuguese: 'Olá!',
-  tagalog: 'Kumusta!', japanese: 'Konnichiwa!', korean: 'Annyeong!', mandarin: 'Nǐ hǎo!', farsi: 'Salaam!',
+  reading: 'Happy reading!', spelling: 'Bee brilliant!', spanish: '¡Hola!',
+  tagalog: 'Kumusta!', japanese: 'Konnichiwa!', korean: 'Annyeong!', mandarin: 'Nǐ hǎo!',
 }
 
 export interface Stamp {

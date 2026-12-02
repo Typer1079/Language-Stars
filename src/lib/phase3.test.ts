@@ -43,7 +43,7 @@ describe('star map', () => {
     expect(sky[0].stars[2].current).toBe(true)
     expect(sky[0].stars[3].light).toBe(0)
     expect(starsLit(sky)).toBe(2)
-    expect(skyFor(base, 'french', 1)).toHaveLength(3)
+    expect(skyFor(base, 'tagalog', 1)).toHaveLength(3)
   })
 })
 

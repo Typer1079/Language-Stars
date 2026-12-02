@@ -101,6 +101,8 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
     setGate((g) => (g === 'waiting' ? 'go' : g))
     gateTimer.current = setTimeout(() => setGate((g) => (g === 'go' ? 'off' : g)), 1300)
   }
+  // On-device listening getting ready (first time for a language: downloading its model).
+  const [listenLoad, setListenLoad] = useState<{ mb: number; name: string; saved: boolean; total: number } | null>(null)
   const [revealed, setRevealed] = useState(false)
   const [soundHint, setSoundHint] = useState<string | null>(null)
   const [asks, setAsks] = useState(0)
@@ -593,6 +595,16 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
       noisy: () => { if (local.get('hold-to-talk-offer') !== 'no') setNoisyOffer(true) },
       selfCheck: (on) => setSelfCheck(on),
       audioLive: () => goNow(),
+      listenerLoading: (mb, name, saved, total) => {
+        if (mb === null) {
+          setListenLoad(null)
+          return
+        }
+        setListenLoad({ mb, name, saved, total })
+        // Keep the word covered until Iris can actually hear.
+        clearTimeout(gateTimer.current)
+        setGate('waiting')
+      },
       micTrouble: (kind) => setMicHelp((cur) => cur ?? kind),
       log,
     }, { holdToTalk: local.get('hold-to-talk') === '1' })
@@ -903,7 +915,16 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
           {quiz && <QuizCard quiz={quiz} onAnswer={answerQuiz} />}
 
           <div role="status" aria-live="polite" className={`mt-2 mb-5 ${quiz ? 'hidden' : ''} w-full max-w-lg rounded-2xl border px-4 py-3 transition-colors ${toneClass[feedback.tone]}`}>
-            {gate === 'waiting' && !holdToTalk && (reading || spanish) && feedback.tone === 'listening' ? (
+            {listenLoad && !quiz ? (
+              <div data-testid="listener-loading">
+                <div className="font-kids text-lg font-bold sm:text-xl">{listenLoad.saved ? '🎧' : '📥'} Getting Iris ready to hear {listenLoad.name}…</div>
+                <div className="mt-0.5 text-xs opacity-80 sm:text-sm">
+                  {listenLoad.saved
+                    ? 'Opening it on this device. Just a moment.'
+                    : `First time only: about ${listenLoad.total} MB${listenLoad.mb >= 1 ? ` (${Math.min(Math.round(listenLoad.mb), listenLoad.total)} MB so far)` : ''}. It stays on this device, and your voice never leaves it.`}
+                </div>
+              </div>
+            ) : gate === 'waiting' && !holdToTalk && (reading || spanish) && feedback.tone === 'listening' ? (
               // The word stays hidden here too until Iris is listening.
               <>
                 <div className="font-kids text-lg font-bold sm:text-xl">🎤 Get ready…</div>

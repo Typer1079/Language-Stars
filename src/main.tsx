@@ -40,6 +40,21 @@ registerSW({
   },
 })
 
+// On-device listening needs the page to come through the service worker (it adds the isolation
+// headers). On the very first visit the page loaded before the worker existed: reload once when it
+// takes over (src/sw.ts, src/lib/moonshine.ts).
+if ('serviceWorker' in navigator && !window.crossOriginIsolated) {
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    try {
+      if (sessionStorage.getItem('ls-isolate-reload')) return
+      sessionStorage.setItem('ls-isolate-reload', '1')
+    } catch {
+      return
+    }
+    location.reload()
+  })
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>

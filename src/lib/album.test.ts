@@ -76,7 +76,7 @@ describe('passport', () => {
     const s = passportStamps(l, SUBJECTS)
     const earned = s.filter((x) => x.earned).map((x) => x.key)
     expect(earned).toEqual(['reading-10', 'reading-25', 'korean-5', 'korean-10'])
-    expect(s.filter((x) => x.subject === 'french').map((x) => x.level)).toEqual([5, 10, 20, 30])
+    expect(s.filter((x) => x.subject === 'tagalog').map((x) => x.level)).toEqual([5, 10, 20, 30])
   })
 
   it('reports what a round newly earned', () => {

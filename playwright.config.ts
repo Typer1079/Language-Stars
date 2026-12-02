@@ -15,6 +15,8 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${port}/Language-Stars/`,
     trace: 'retain-on-failure',
     permissions: ['microphone'],
+    // The app's service worker reloads the page once when it takes over (src/main.tsx); tests don't need it.
+    serviceWorkers: 'block',
     ...devices['Desktop Chrome'],
     launchOptions: {
       args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],

@@ -47,10 +47,10 @@ describe('language paths', () => {
   })
 
   it('has a level guide, stage and grade for each level', () => {
-    expect(LEVEL_GUIDE.french[0]).toMatchObject({ from: 1, stage: 'Travel basics' })
+    expect(LEVEL_GUIDE.tagalog[0]).toMatchObject({ from: 1, stage: 'Travel basics' })
     expect(LEVEL_GUIDE.japanese[LEVEL_GUIDE.japanese.length - 1].to).toBe(30)
     expect(stageName(30, 'korean')).toBe('Sentences')
-    expect(gradeFor(1, 'farsi')).toBe('Beginner (A1)')
+    expect(gradeFor(1, 'mandarin')).toBe('Beginner (A1)')
   })
 })
 
@@ -77,10 +77,8 @@ describe('matching in other scripts', () => {
     expect(isNativeMatch('دانش آموز', 'دانش‌آموز', [])).toBe(true)
     expect(isNativeMatch('۱۰', 'ده', ['10'])).toBe(true)
   })
-  it('French and Portuguese accept missing accents and articles listed as variants', () => {
-    const chien = levelItems(9, 'french')[0]
-    expect(isSpanishMatch('chien', chien.target, chien.spanish!.variants)).toBe(true)
-    const pao = levelItems(4, 'portuguese')[1]
-    expect(isSpanishMatch('pao', pao.target, pao.spanish!.variants)).toBe(true)
+  it('Tagalog accepts the polite "po" forms listed as variants', () => {
+    const thanks = levelItems(1, 'tagalog')[1]
+    expect(isSpanishMatch('salamat po', thanks.target, thanks.spanish!.variants)).toBe(true)
   })
 })

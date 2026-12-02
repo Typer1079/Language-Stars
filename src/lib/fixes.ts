@@ -94,6 +94,11 @@ export const KNOWN_FIXES: KnownFix[] = [
     title: 'Reading: 6-letter words the phone writes with another vowel now count (“proxies” for praxis)',
     match: (p) => p.mode === 'reading' && struggle(p.kind) && /^[a-z]{6}$/i.test((p.item ?? '').trim()),
   },
+  {
+    id: 'languages-removed', version: '1.16.0',
+    title: 'French, Portuguese and Farsi were taken out (no on-device listening for them), so their reports are closed',
+    match: (p) => ['french', 'portuguese', 'farsi'].includes(p.mode ?? ''),
+  },
 ]
 
 /** "1.9.0 (build 63 · …)" → [1, 9, 0]; missing → [0, 0, 0]. */

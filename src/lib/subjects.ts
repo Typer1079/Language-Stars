@@ -21,7 +21,7 @@ export interface Subject {
   blurb: string
   /** Speech recognition language. */
   speechLang: string
-  /** A language to say (Spanish, French …): what's needed to teach it. Absent for Reading and Spelling Bee. */
+  /** A language to say (Spanish, Tagalog …): what's needed to teach it. Absent for Reading and Spelling Bee. */
   language?: LanguageInfo
   /** Suffix for mastered-item keys per level ("12", "12_es", "12_sp"). */
   masterySuffix: string
@@ -44,7 +44,7 @@ export interface Subject {
 }
 
 export interface LanguageInfo {
-  /** "French" (used in "Say this in French"). */
+  /** "Tagalog" (used in "Say this in Tagalog"). */
   name: string
   /** Iris's voice for the language. */
   voiceLang: string
@@ -101,10 +101,6 @@ export const SUBJECTS: readonly Subject[] = [
     stuckAfterSeconds: 150,
     needsDbUpdate: '008',
   },
-  lang('french', 'French', '🇫🇷', 'fr-FR', { voiceLang: 'fr-FR', script: 'latin', beta: true },
-    { active: 'from-blue-600 to-red-500', chart: { className: 'stroke-blue-600', dot: 'bg-blue-600', fill: 'fill-blue-600' } }),
-  lang('portuguese', 'Portuguese', '🇵🇹', 'pt-PT', { voiceLang: 'pt-PT', script: 'latin', beta: true },
-    { active: 'from-green-700 to-red-600', chart: { className: 'stroke-green-700', dot: 'bg-green-700', fill: 'fill-green-700' } }, ' European Portuguese (Portugal).'),
   lang('tagalog', 'Tagalog', '🇵🇭', 'fil-PH', { voiceLang: 'fil-PH', script: 'latin', beta: true },
     { active: 'from-blue-700 to-yellow-500', chart: { className: 'stroke-sky-600', dot: 'bg-sky-600', fill: 'fill-sky-600' } }, ' Also called Filipino.'),
   lang('japanese', 'Japanese', '🇯🇵', 'ja-JP', { voiceLang: 'ja-JP', script: 'cjk', romanized: true, beta: true },
@@ -113,11 +109,9 @@ export const SUBJECTS: readonly Subject[] = [
     { active: 'from-sky-600 to-red-500', chart: { className: 'stroke-cyan-600', dot: 'bg-cyan-600', fill: 'fill-cyan-600' } }, ' Shown in English letters.'),
   lang('mandarin', 'Mandarin', '🇨🇳', 'zh-CN', { voiceLang: 'zh-CN', script: 'cjk', romanized: true, beta: true },
     { active: 'from-red-600 to-yellow-500', chart: { className: 'stroke-red-600', dot: 'bg-red-600', fill: 'fill-red-600' } }, ' Mandarin Chinese, shown in pinyin.'),
-  lang('farsi', 'Farsi', '🇮🇷', 'fa-IR', { voiceLang: 'fa-IR', script: 'persian', romanized: true, beta: true },
-    { active: 'from-emerald-600 to-red-500', chart: { className: 'stroke-teal-600', dot: 'bg-teal-600', fill: 'fill-teal-600' } }, ' Persian, shown in English letters.'),
 ]
 
-/** True for subjects where the learner says a word in another language (Spanish, French …). */
+/** True for subjects where the learner says a word in another language (Spanish, Tagalog …). */
 export const isLanguage = (id: string | null | undefined) => Boolean(subject(id).language)
 
 const BY_ID = new Map(SUBJECTS.map((s) => [s.id, s]))

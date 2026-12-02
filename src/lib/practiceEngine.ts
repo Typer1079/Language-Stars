@@ -8,6 +8,7 @@ import { ENCOURAGING_NICKNAMES } from './wordBanks'
 import { wordHelp } from './phonics'
 import { beeRequest, extractLetters, judgeSpelling, sayLetters, wantsRestart, type BeeRequest } from './spelling'
 import { subject } from './subjects'
+import { isMoonshine, modelSaved, MODELS, moonshineFor, MoonshineRecognition, releaseMoonshineMic, type MoonshineLang } from './moonshine'
 
 export type Tone = 'neutral' | 'listening' | 'success' | 'coach'
 /**
@@ -76,6 +77,11 @@ export interface EngineHooks {
   micTrouble?(kind: 'busy' | 'nostart' | 'quiet'): void
   /** Sound is actually coming in from the microphone now (not just "starting"). */
   audioLive?(): void
+  /**
+   * On-device listening is getting ready: MB downloaded so far (0 at the start), then null when it's
+   * ready. saved: the model was already on this device (opening it, no download).
+   */
+  listenerLoading?(mb: number | null, language: string, saved: boolean, totalMb: number): void
 }
 
 const LISTEN_MS = 5200
@@ -377,7 +383,7 @@ export class PracticeEngine {
     if (!this.listening || this.solved || this.paused || this.coachSpeaking || r !== this.recognition) return
     this.silentRuns += 1
     this.hooks.log('MIC_SILENT', `no words for 12s (lang=${r.lang}, time ${this.silentRuns})`)
-    if (this.lang && r.lang !== 'en-US' && !this.langResults) {
+    if (this.lang && r.lang !== 'en-US' && !this.langResults && !isMoonshine(r)) {
       this.languageUnavailable(r, 'no words for 12 s')
       return
     }
@@ -558,6 +564,7 @@ export class PracticeEngine {
       }
     }
     this.recognition = null
+    releaseMoonshineMic()
   }
 
   // ---------------------------------------------------------------------------
@@ -773,9 +780,32 @@ export class PracticeEngine {
     }
   }
 
+  /** The Moonshine language to listen with for this subject on this device (null: the browser's own). */
+  private localLang(): MoonshineLang | null {
+    return this.mode === 'reading' || this.mode === 'spelling' ? null : moonshineFor(this.mode)
+  }
+
   private ensureRecognition(): RecognitionLike | null {
     if (this.recognition) return this.recognition
-    const r = createRecognition()
+    const local = this.localLang()
+    const r: RecognitionLike | null = local ? new MoonshineRecognition(local) : createRecognition()
+    if (r && isMoonshine(r)) {
+      const name = this.lang?.name ?? 'this language'
+      let saved = false
+      let latest = 0
+      r.onloading = (mb) => {
+        if (mb !== null) latest = mb
+        this.hooks.listenerLoading?.(mb, name, saved, MODELS[r.code].mb)
+        if (mb === 0) {
+          this.hooks.log('LISTEN_LOCAL', `loading ${r.code}`)
+          void modelSaved(r.code).then((x) => {
+            saved = x
+            if (r.loading) this.hooks.listenerLoading?.(latest, name, x, MODELS[r.code].mb)
+          })
+        }
+        if (mb === null && !r.lastError) this.hooks.log('LISTEN_LOCAL', `ready ${r.code}`)
+      }
+    }
     if (!r) {
       this.hooks.log('MIC_UNSUPPORTED')
       return null
@@ -791,7 +821,7 @@ export class PracticeEngine {
       this.appendedIdx = -1
       if (!this.listening || this.coachSpeaking) return
       this.hooks.mic('listening', 'Listening...')
-      this.hooks.log('MIC_STARTED', `lang=${r.lang}`)
+      this.hooks.log('MIC_STARTED', `lang=${r.lang}${isMoonshine(r) ? ' (on this device)' : ''}`)
     }
     r.onaudiostart = () => {
       this.hooks.log('MIC_AUDIO')
@@ -805,7 +835,7 @@ export class PracticeEngine {
     r.onspeechstart = () => {
       // Voice heard but this language never returns any words (some browsers just stay silent for a
       // language they can't do): after 3 tries, switch to listening in English.
-      if (this.lang && this.listening && !this.coachSpeaking && r.lang !== 'en-US') {
+      if (this.lang && this.listening && !this.coachSpeaking && r.lang !== 'en-US' && !isMoonshine(r)) {
         this.silentSpeech += 1
         if (this.silentSpeech >= 3 && !this.langResults) this.languageUnavailable(r, 'no words came back')
       }
@@ -885,10 +915,18 @@ export class PracticeEngine {
       }
     }
     r.onerror = (e) => {
+      // On-device listening couldn't start (old device, download failed): use the browser's own from
+      // now on. onend starts it.
+      if (e.error === 'moonshine-failed') {
+        this.hooks.log('LISTEN_LOCAL', `failed, using the browser's listening: ${isMoonshine(r) ? r.lastError : ''}`)
+        if (this.recognition === r) this.recognition = null
+        this.recActive = false
+        return
+      }
       // The microphone works but this language doesn't (Safari can't listen in Tagalog or Farsi):
       // listen in English and compare how it sounds, instead of calling the microphone blocked.
       // Chrome says "language-not-supported"; Safari says "service-not-allowed".
-      if ((e.error === 'service-not-allowed' || e.error === 'language-not-supported') && this.lang && r.lang !== 'en-US' && !UNSUPPORTED_SPEECH.has(r.lang)) {
+      if ((e.error === 'service-not-allowed' || e.error === 'language-not-supported') && this.lang && r.lang !== 'en-US' && !UNSUPPORTED_SPEECH.has(r.lang) && !isMoonshine(r)) {
         this.languageUnavailable(r, e.error)
         return // onend starts listening again in English
       }
@@ -960,11 +998,23 @@ export class PracticeEngine {
 
   /** Starts the microphone if it isn't already running. Safe to call any number of times. */
   private startRecognition(attempt = 0) {
+    // Switching between on-device listening (languages) and the browser's (Reading, Spelling): swap.
+    const cur = this.recognition
+    const want = this.localLang()
+    if (cur && (isMoonshine(cur) ? cur.code : null) !== want) {
+      cur.onend = null
+      cur.onerror = null
+      cur.onresult = null
+      try { cur.abort() } catch { /* not running */ }
+      this.recognition = null
+      this.recActive = false
+      this.micOn = false
+    }
     const r = this.ensureRecognition()
     if (!r || this.coachSpeaking || !this.listening || this.paused || this.solved) return
     // US Spanish recognition is more forgiving of an American accent than Spain's.
-    const want = subject(this.mode).speechLang
-    const lang = listeningLang(want)
+    const wantLang = subject(this.mode).speechLang
+    const lang = isMoonshine(r) ? wantLang : listeningLang(wantLang)
     if (this.recActive) {
       if (r.lang === lang) {
         // Already listening: just ignore anything said before this turn.
@@ -982,7 +1032,7 @@ export class PracticeEngine {
       return
     }
     // First time: get the noise-suppressed microphone, then start (falls back to the normal mic).
-    if (canFilterNoise() && !this.cleanMicTried) {
+    if (!isMoonshine(r) && canFilterNoise() && !this.cleanMicTried) {
       this.cleanMicTried = true
       void getCleanMicTrack().then((t) => {
         this.cleanTrack = t
@@ -993,7 +1043,11 @@ export class PracticeEngine {
     }
     r.lang = lang
     try {
-      if (this.cleanTrack?.readyState === 'live') r.start(this.cleanTrack)
+      if (isMoonshine(r)) {
+        // It has its own (noise-filtered) microphone; the browser's filtered track isn't needed.
+        if (this.cleanTrack) this.dropCleanMic()
+        r.start()
+      } else if (this.cleanTrack?.readyState === 'live') r.start(this.cleanTrack)
       else r.start()
       this.recActive = true
       // If the browser never confirms the mic is on (iPhones sometimes need a tap), say so
@@ -1001,6 +1055,8 @@ export class PracticeEngine {
       clearTimeout(this.startWatchdog)
       this.startWatchdog = setTimeout(() => {
         if (this.micOn || !this.listening || this.solved || this.paused) return
+        // Still downloading the on-device model: that has its own progress note.
+        if (r.loading) return
         this.noStartCount += 1
         this.hooks.log('MIC_NO_START', `attempt=${this.noStartCount}`)
         if (this.noStartCount === 1) {

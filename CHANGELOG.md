@@ -2,6 +2,36 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.16.0 — 2026-12-01
+On-device listening for languages. No database update.
+- **Moonshine** (`@moonshine-ai/moonshine-wasm` 0.1.6, MIT; `src/lib/moonshine.ts`): language subjects
+  listen with Moonshine's tiny models in the browser. Streaming models (MIT) for Spanish, Tagalog,
+  Japanese and Mandarin (`tiny-streaming-{es,tl,ja,zh}`); Korean only has the non-streaming `tiny-ko`
+  (Moonshine Community License, free for non-commercial use and small organizations). Models come from
+  `download.moonshine.ai` the first time (about 50 MB; Korean 72 MB) and stay in the Cache API
+  (`moonshine-models-v1`). `MoonshineRecognition` mimics the browser's SpeechRecognition (sessions,
+  interim/final results, start/audio/end events), so `PracticeEngine` treats both alike. It runs the
+  model in the library's `SttWorkerHost` worker and feeds it 16 kHz mono from a noise-suppressed
+  microphone through an AudioWorklet (`public/mic-capture-worklet.js`). Reading and Spelling Bee keep
+  the browser's listening.
+- **Fallback**: no cross-origin isolation, no WebAssembly/AudioContext, or a load error →
+  `moonshine-failed`, logged `LISTEN_LOCAL`, and the browser's listening for the rest of the visit.
+  `localStorage['ls-listen-builtin'] = '1'` forces the browser's listening on a device.
+- **Service worker** now `injectManifest` (`src/sw.ts`): same precache, plus COOP/COEP/CORP headers on
+  every response so the page is cross-origin isolated (needed for the WebAssembly threads; GitHub
+  Pages can't send headers). First visit reloads once when the worker takes over (`main.tsx`). The
+  library is served unchanged from `moonshine/<version>/` (Vite plugin `moonshine-lib`), cached by the
+  worker on first use; its responses carry their own worker CSP allowing `'unsafe-eval'` (Emscripten's
+  embind needs it), so the page CSP stays strict. Page CSP adds `'wasm-unsafe-eval'` and
+  `connect-src https://download.moonshine.ai`.
+- **Practice**: while a model downloads or opens, the word stays covered and the status box shows
+  "Getting Iris ready to hear …" with MB so far (`listenerLoading` hook).
+- **Languages removed**: French, Portuguese and Farsi (no Moonshine model). Learners whose saved mode
+  is one of them load as Reading (`fromRow`); their level rows stay in the database untouched. Known
+  fix `languages-removed` closes their open reports.
+- Tests: `moonshine.test.ts`; browser tests for on-device Tagalog (download note, star, level saved)
+  and the fallback. Browser tests block service workers.
+
 ## 1.15.6 — 2026-11-29
 Problem reports of Nov 29, 9:32 PM. No database update.
 - **Silent recognizer watchdog** (`onSilentMic`): 12 s after `onaudiostart` with no result at all

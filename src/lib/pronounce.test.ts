@@ -17,9 +17,6 @@ describe('pronunciation help', () => {
     expect(soundPieces(ko.spanish!, 'Korean')).toEqual(['안', '녕', '하', '세', '요'])
     const zh = levelItems(1, 'mandarin')[0] // 你好
     expect(soundPieces(zh.spanish!, 'Mandarin')).toEqual(['你', '好'])
-    const pt = levelItems(1, 'portuguese').find((i) => i.key === 'good morning')!
-    expect(soundPieces(pt.spanish!, 'Portuguese')).toEqual(['bom', 'dia'])
-    expect(soundPieces(levelItems(1, 'portuguese')[0].spanish!, 'Portuguese')).toEqual([])
   })
   it('Japanese beats keep small kana with the one before', () => {
     const it = levelItems(14, 'japanese').find((i) => i.key === 'today')! // 今日 / きょう

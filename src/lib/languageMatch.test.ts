@@ -4,7 +4,7 @@ import { isLanguageAnswer } from './languageMatch'
 import { subject } from './subjects'
 import type { Mode } from './types'
 
-const ids: Mode[] = ['french', 'portuguese', 'tagalog', 'japanese', 'korean', 'mandarin', 'farsi', 'spanish']
+const ids: Mode[] = ['tagalog', 'japanese', 'korean', 'mandarin', 'spanish']
 const plain = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[?!¿¡.,]/g, '')
 /** Saying each answer counts for that item, and (apart from real synonyms) not for another item of its level. */
 it('every language item is recognized, and rarely mistaken for another', () => {
@@ -34,10 +34,7 @@ it('rivals: a longer answer from the same level wins', () => {
   const father = ko.find((i) => i.key === 'father')!
   expect(isLanguageAnswer('할아버지', father, ko, subject('korean').language!)).toBe(false)
   expect(isLanguageAnswer('아버지', father, ko, subject('korean').language!)).toBe(true)
-  const fr = levelItems(3, 'french')
-  expect(isLanguageAnswer('six', fr.find((i) => i.key === 'five')!, fr, subject('french').language!)).toBe(false)
-  expect(isLanguageAnswer('cinq', fr.find((i) => i.key === 'five')!, fr, subject('french').language!)).toBe(true)
-  const pt = levelItems(3, 'portuguese')
-  expect(isLanguageAnswer('três', pt.find((i) => i.key === 'three')!, pt, subject('portuguese').language!)).toBe(true)
-  expect(isLanguageAnswer('3', pt.find((i) => i.key === 'three')!, pt, subject('portuguese').language!)).toBe(true)
+  const tl = levelItems(1, 'tagalog')
+  expect(isLanguageAnswer('magandang gabi', tl.find((i) => i.key === 'good morning')!, tl, subject('tagalog').language!)).toBe(false)
+  expect(isLanguageAnswer('magandang umaga', tl.find((i) => i.key === 'good morning')!, tl, subject('tagalog').language!)).toBe(true)
 })

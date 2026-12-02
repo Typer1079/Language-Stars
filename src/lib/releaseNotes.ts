@@ -12,6 +12,17 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.16.0',
+    date: '2026-12-01',
+    title: 'Iris listens on your device',
+    items: [
+      '🎧 Languages now listen on the device itself, with free Moonshine speech models made for each language. It doesn’t depend on the browser’s listening, so Tagalog should be heard properly on iPhone, in Safari and in the Home Screen app.',
+      '📥 The first time you practice a language, Iris downloads its listening (about 50 MB, once; Korean about 70 MB). The word stays covered until she’s ready. After that it opens in a moment, even offline, and your voice never leaves the device.',
+      '🌍 The languages are now Spanish, Tagalog, Japanese, Korean and Mandarin. French, Portuguese and Farsi were taken out because there’s no on-device listening for them yet. A learner who was on one of them starts on Reading.',
+      '↩️ On a device that can’t run it (an older phone or browser), Iris uses the browser’s listening, as before.',
+    ],
+  },
+  {
     version: '1.15.6',
     date: '2026-11-29',
     title: 'iPhone microphone that goes quiet',

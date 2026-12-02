@@ -294,6 +294,37 @@ window.__speechStart = () => { const r = window.__rec; if (r && r.running && r.o
 window.__say = (t) => { const r = window.__rec; if (!(r && r.running && r.onresult)) return false; const res = [{ transcript: t }]; res.isFinal = true; r.results.push(res); r.onresult({ resultIndex: r.results.length - 1, results: r.results }); return true };
 `
 
+/**
+ * A pretend on-device listening library (src/lib/moonshine.ts): the model "loads" when the test calls
+ * __moonReady(), and __moonSay(text) makes it hear text. __moonStreams counts listening sessions.
+ */
+export const FAKE_MOONSHINE = `
+window.__moonStreams = 0;
+window.__moonListener = null;
+let release;
+const ready = new Promise((r) => { release = r });
+window.__moonReady = () => release();
+window.__moonSay = (text) => {
+  const l = window.__moonListener; if (!l) return false;
+  const line = { id: 'line-' + Math.random(), text };
+  l.onLineTextChanged && l.onLineTextChanged({ line });
+  l.onLineCompleted && l.onLineCompleted({ line });
+  return true;
+};
+class SttWorkerHost {
+  constructor(base) { window.__moonBase = base }
+  async loadTranscriber(c) { window.__moonModel = c.source.files['encoder.ort'] || c.source.files['encoder_model.ort']; this.onProgress && this.onProgress(c.transcriberId, 21e6); await ready }
+  async createStream() { window.__moonStreams++ }
+  setListener(id, l) { window.__moonListener = l }
+  async start() {}
+  addAudio() {}
+  async stop() {}
+  async closeStream() {}
+}
+window.__moonshineLib = { SttWorkerHost };
+window.__moonshineMic = { open: async () => {} };
+`
+
 export async function signIn(page: Page, email = 'parent@example.com') {
   await page.goto('./')
   await page.fill('#email', email)

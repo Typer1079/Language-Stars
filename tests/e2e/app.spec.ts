@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { FAKE_SPEECH, learner, mockSupabase, signIn } from './mockSupabase'
+import { FAKE_MOONSHINE, FAKE_SPEECH, learner, mockSupabase, signIn } from './mockSupabase'
 import { readFileSync } from 'node:fs'
 
 const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string }
@@ -304,24 +304,63 @@ test('finishing a round shows a full-screen celebration with the level and the s
   await expect(party).toHaveCount(0)
 })
 
-test('a new language: pick French on the card, say a word, earn a star, and its level is saved', async ({ page }) => {
+test('a language listens on the device: pick Tagalog, the model gets ready, say a word, earn a star, and its level is saved', async ({ page }) => {
+  await page.addInitScript(FAKE_MOONSHINE)
   const state = await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Olivia', lifetime_stars: 20 })] })
   await signIn(page)
   const card = page.getByRole('group', { name: 'What Olivia practices today' })
   await card.getByRole('button', { name: /Languages:/ }).click()
-  await page.getByRole('group', { name: 'Choose a language' }).getByRole('button', { name: /French/ }).click()
-  await expect(card.getByRole('button', { name: /Languages: French/ })).toBeVisible()
-  await expect.poll(() => state.learners[0].mode).toBe('french')
+  await page.getByRole('group', { name: 'Choose a language' }).getByRole('button', { name: /Tagalog/ }).click()
+  await expect(card.getByRole('button', { name: /Languages: Tagalog/ })).toBeVisible()
+  await expect.poll(() => state.learners[0].mode).toBe('tagalog')
   await page.getByRole('button', { name: 'Play as Olivia' }).click()
-  await expect(page.getByText('Say this English word in French')).toBeVisible()
-  await page.getByRole('button', { name: '👀 Reveal the French' }).click()
-  const answer = /French: "(.+?)"/.exec(await page.getByText(/French: "/).innerText())?.[1] ?? ''
+  // First time: the word stays covered while Iris's listening downloads.
+  const loading = page.getByTestId('listener-loading')
+  await expect(loading).toContainText('Getting Iris ready to hear Tagalog')
+  await expect(loading).toContainText(/First time only: about 50 MB \(21 MB so far\)/)
+  await expect(page.getByTestId('mic-getting-ready')).toBeVisible()
+  expect(await page.evaluate(() => (window as unknown as { __moonModel: string }).__moonModel)).toContain('tiny-streaming-tl')
+  await page.evaluate(() => (window as unknown as { __moonReady: () => void }).__moonReady())
+  await expect(loading).toHaveCount(0)
+  await expect(page.getByText('Say this English word in Tagalog')).toBeVisible()
+  await page.getByRole('button', { name: '👀 Reveal the Tagalog' }).click()
+  const answer = /Tagalog: "(.+?)"/.exec(await page.getByText(/Tagalog: "/).innerText())?.[1] ?? ''
   expect(answer).not.toBe('')
+  await expect.poll(async () => {
+    await page.evaluate((w) => (window as unknown as { __moonSay: (t: string) => boolean }).__moonSay(w), answer)
+    return state.learners[0].lifetime_stars
+  }, { timeout: 15000, intervals: [700] }).toBeGreaterThan(20)
+  await expect.poll(() => state.extraLevels.l1?.tagalog?.level).toBe(1)
+  // The browser's own recognizer was never needed for Tagalog.
+  expect(await page.evaluate(() => (window as unknown as { __rec: { lang: string } | null }).__rec?.lang ?? null)).not.toBe('fil-PH')
+})
+
+test('if on-device listening can’t load, the language uses the browser’s listening instead', async ({ page }) => {
+  await page.addInitScript(FAKE_MOONSHINE)
+  await page.addInitScript(() => {
+    const w = window as unknown as { __moonshineLib: { SttWorkerHost: { prototype: { loadTranscriber: () => Promise<void> } } } }
+    w.__moonshineLib.SttWorkerHost.prototype.loadTranscriber = async () => { throw new Error('no WebAssembly here') }
+  })
+  const state = await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Olivia', mode: 'tagalog', lifetime_stars: 20 })] })
+  await signIn(page)
+  await page.getByRole('button', { name: 'Play as Olivia' }).click()
+  await expect(page.getByText('Say this English word in Tagalog')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __rec: { lang: string } | null }).__rec?.lang ?? null)).toBe('fil-PH')
+  await expect(page.getByTestId('listener-loading')).toHaveCount(0)
+  await page.getByRole('button', { name: '👀 Reveal the Tagalog' }).click()
+  const answer = /Tagalog: "(.+?)"/.exec(await page.getByText(/Tagalog: "/).innerText())?.[1] ?? ''
   await expect.poll(async () => {
     await page.evaluate((w) => (window as unknown as { __say: (t: string) => boolean }).__say(w), answer)
     return state.learners[0].lifetime_stars
   }, { timeout: 15000, intervals: [700] }).toBeGreaterThan(20)
-  await expect.poll(() => state.extraLevels.l1?.french?.level).toBe(1)
+})
+
+test('a learner on a language that was taken away opens on Reading', async ({ page }) => {
+  await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Maius', mode: 'portuguese' })] })
+  await signIn(page)
+  await expect(page.getByRole('group', { name: 'What Maius practices today' }).getByRole('button', { name: /Reading/ }).first()).toBeVisible()
+  await page.getByRole('button', { name: 'Play as Maius' }).click()
+  await expect(page.getByText(/Read|Say/).first()).toBeVisible()
 })
 
 test('Japanese is shown in English letters and heard in Japanese script', async ({ page }) => {
@@ -358,14 +397,14 @@ test('Help has release notes and the version history', async ({ page }) => {
 })
 
 test('admin counts learners on every language and shows only the subjects in use', async ({ page }) => {
-  const state = await mockSupabase(page, { admin: true, learners: [learner({ id: 'l1', display_name: 'Ethan' }), learner({ id: 'l2', display_name: 'Maius', mode: 'portuguese' })] })
-  state.extraLevels.l2 = { portuguese: { level: 4, best: 4 } }
+  const state = await mockSupabase(page, { admin: true, learners: [learner({ id: 'l1', display_name: 'Ethan' }), learner({ id: 'l2', display_name: 'Maius', mode: 'tagalog' })] })
+  state.extraLevels.l2 = { tagalog: { level: 4, best: 4 } }
   await signIn(page, 'admin@example.com')
   await page.getByRole('button', { name: /Admin/ }).click()
   await expect(page.getByText('Reading / Spelling / Languages')).toBeVisible()
-  await expect(page.getByText('🇵🇹 1')).toBeVisible()
+  await expect(page.getByText('🇵🇭 1')).toBeVisible()
   const table = page.locator('table').filter({ hasText: 'Levels' })
-  await expect(table.locator('th')).toContainText(['Levels', '📖 Reading', '🇪🇸 Spanish', '🐝 Spelling', '🇵🇹 Portuguese'])
+  await expect(table.locator('th')).toContainText(['Levels', '📖 Reading', '🇪🇸 Spanish', '🐝 Spelling', '🇵🇭 Tagalog'])
   await expect(table.locator('th', { hasText: 'Korean' })).toHaveCount(0)
 })
 
@@ -373,10 +412,10 @@ test('the language list: open it, pick Tagalog, and the tile shows Tagalog right
   const state = await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', spanish_level: 11 })] })
   await signIn(page)
   const card = page.getByRole('group', { name: 'What Ethan practices today' })
-  await expect(card.getByRole('button', { name: /Languages: Spanish/ })).toContainText('8 languages')
+  await expect(card.getByRole('button', { name: /Languages: Spanish/ })).toContainText('5 languages')
   await card.getByRole('button', { name: /Languages:/ }).click()
   const list = page.getByRole('group', { name: 'Choose a language' })
-  await expect(list.getByRole('button', { name: /Level/ })).toHaveCount(8)
+  await expect(list.getByRole('button', { name: /Level/ })).toHaveCount(5)
   await list.getByRole('button', { name: /Tagalog/ }).click()
   await expect(list).toHaveCount(0)
   await expect(card.getByRole('button', { name: /Languages: Tagalog \(practicing now\)/ })).toBeVisible()
@@ -431,7 +470,8 @@ test('progress handles every language: subject filter, level charts per scale, a
   await page.getByRole('button', { name: "Olivia's progress" }).click()
   const dialog = page.getByRole('dialog', { name: /Olivia’s progress/ })
   const filter = dialog.getByRole('group', { name: 'Show subject' })
-  await expect(filter.getByRole('button')).toHaveText(['🌈 All subjects', '📖 Reading', '🇫🇷 French', '🇰🇷 Korean'])
+  // French rounds from before it was taken away don't get a filter of their own.
+  await expect(filter.getByRole('button')).toHaveText(['🌈 All subjects', '📖 Reading', '🇰🇷 Korean'])
   await expect(dialog.getByText('Language level', { exact: true })).toBeVisible()
   const table = dialog.locator('table').filter({ hasText: 'By subject' })
   await expect(table).toContainText('Korean')
@@ -459,7 +499,7 @@ test('language levels still save on a database that refuses "insert or update" (
   await expect.poll(() => state.extraLevels.l1?.tagalog?.level).toBe(2)
   // The language is still offered afterwards.
   await page.getByRole('group', { name: 'What Daniel practices today' }).getByRole('button', { name: /Languages: Tagalog/ }).click()
-  await expect(page.getByRole('group', { name: 'Choose a language' }).getByRole('button', { name: /Level/ })).toHaveCount(8)
+  await expect(page.getByRole('group', { name: 'Choose a language' }).getByRole('button', { name: /Level/ })).toHaveCount(5)
 })
 
 test('collect them all: album from the card, fill a gap, a mystery sticker, a legend on the wall, passport stamps', async ({ page }) => {
@@ -861,9 +901,9 @@ test('on a phone the language button is a full-width, easy-to-tap row', async ({
   const box = (await lang.boundingBox())!
   expect(box.height).toBeGreaterThanOrEqual(52)
   expect(box.width).toBeGreaterThan(280)
-  await expect(lang).toContainText('8 languages')
+  await expect(lang).toContainText('5 languages')
   await lang.click()
-  const choice = (await page.getByRole('group', { name: 'Choose a language' }).getByRole('button', { name: /French/ }).boundingBox())!
+  const choice = (await page.getByRole('group', { name: 'Choose a language' }).getByRole('button', { name: /Tagalog/ }).boundingBox())!
   expect(choice.height).toBeGreaterThanOrEqual(52)
 })
 
@@ -898,7 +938,7 @@ test('getting started: optional steps can be skipped, and the last step plays th
 })
 
 test('browser shortcuts (⌘R, ⌘⇧R, Ctrl+R) are left to the browser; Shift alone still reveals', async ({ page }) => {
-  await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', mode: 'spelling' }), learner({ id: 'l2', display_name: 'Olivia', mode: 'french' })] })
+  await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', mode: 'spelling' }), learner({ id: 'l2', display_name: 'Olivia', mode: 'tagalog' })] })
   await signIn(page)
   await page.getByRole('button', { name: 'Play as Ethan' }).click()
   await expect(page.getByText('Hear the word')).toBeVisible()
@@ -920,17 +960,17 @@ test('browser shortcuts (⌘R, ⌘⇧R, Ctrl+R) are left to the browser; Shift a
   // A language: ⌘⇧ doesn't reveal the answer; Shift alone does.
   await page.goto('./')
   await page.getByRole('button', { name: 'Play as Olivia' }).click()
-  await expect(page.getByText('Say this English word in French')).toBeVisible()
+  await expect(page.getByText('Say this English word in Tagalog')).toBeVisible()
   await page.keyboard.down('Meta')
   await page.keyboard.press('Shift')
   await page.keyboard.up('Meta')
-  await expect(page.getByText(/French: "/)).toHaveCount(0)
+  await expect(page.getByText(/Tagalog: "/)).toHaveCount(0)
   await page.keyboard.down('Shift')
   await page.keyboard.press('KeyR')
   await page.keyboard.up('Shift')
-  await expect(page.getByText(/French: "/)).toHaveCount(0)
+  await expect(page.getByText(/Tagalog: "/)).toHaveCount(0)
   await page.keyboard.press('Shift')
-  await expect(page.getByText(/French: "/)).toBeVisible()
+  await expect(page.getByText(/Tagalog: "/)).toBeVisible()
 })
 
 test('star map stays a dark night sky with bright stars in dark mode', async ({ page }) => {

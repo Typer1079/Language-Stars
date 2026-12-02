@@ -99,7 +99,7 @@ export function HelpGuide({ onClose, start = 'rules', highlight }: { onClose: ()
             <Section title="💬 Feedback">
               <li>Tap <b>💬 Feedback</b> (on the learner list, at the top of Help, or in the ⋯ menu while practicing). Type your message, or tap <b>🎤 Speak</b> and say it.</li>
               <li>Tick “You can email me back” if you’d like an answer by email.</li>
-              <li>If a browser can’t listen in a language (Safari can’t do Tagalog or Farsi), Iris listens in English and checks how it sounds.</li>
+              <li>For languages, Iris listens on this device: the first time you practice a language she downloads its listening (about 50 MB, once), and your voice never leaves the device. If that can’t run on a device, she uses the browser’s own listening instead.</li>
             </Section>
             <Section title="🧠 Meaning questions (Reading)">
               <li>From Level 31, after every other phrase or sentence, Iris asks what it means (3 choices).</li>

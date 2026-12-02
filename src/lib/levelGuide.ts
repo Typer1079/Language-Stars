@@ -89,7 +89,7 @@ const LANGUAGE = languageRanges()
 
 export const LEVEL_GUIDE: Record<Mode, LevelRange[]> = {
   reading: READING, spanish: SPANISH, spelling: spellingRanges(),
-  french: LANGUAGE, portuguese: LANGUAGE, tagalog: LANGUAGE, japanese: LANGUAGE, korean: LANGUAGE, mandarin: LANGUAGE, farsi: LANGUAGE,
+  tagalog: LANGUAGE, japanese: LANGUAGE, korean: LANGUAGE, mandarin: LANGUAGE,
 }
 
 export function rangeFor(level: number, mode: Mode): LevelRange {

@@ -1,6 +1,6 @@
 import { supabase } from './supabase'
 import type { Learner, LearnerDraft, Mode } from './types'
-import { SUBJECTS, levelRows } from './subjects'
+import { SUBJECTS, isSubjectId, levelRows } from './subjects'
 
 const BASE_COLUMNS =
   'id, display_name, kind, age_group, sticker_style, mode, reading_level, spanish_level, reading_best, spanish_best, lifetime_stars, spendable_stars, mastered, stickers, updated_at'
@@ -80,6 +80,8 @@ type LevelRow = { subject: string; level: number; best: number }
 function fromRow(row: Record<string, unknown>): Learner {
   const { learner_subjects: rows, ...rest } = row as { learner_subjects?: LevelRow[] } & Record<string, unknown>
   const l = rest as unknown as Learner
+  // A language that's no longer offered (French, Portuguese and Farsi left in 1.16): back to Reading.
+  if (!isSubjectId(l.mode)) l.mode = 'reading'
   if (!Array.isArray(rows) || rows.length === 0) return l
   const levels: NonNullable<Learner['levels']> = {}
   const cols: Record<string, number> = {}
