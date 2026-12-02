@@ -100,7 +100,7 @@ test('Spanish: reveal the answer, say it, earn a star', async ({ page }) => {
   await signIn(page)
   await page.getByRole('button', { name: 'Play as Olivia' }).click()
   await page.getByRole('button', { name: '👀 Reveal the Spanish' }).click()
-  const answer = /Spanish: "(.+?)"/.exec(await page.getByText(/Spanish: "/).innerText())?.[1] ?? ''
+  const answer = await page.getByTestId('answer-word').innerText()
   expect(answer).not.toBe('')
   await page.locator('main button:has-text("Listen"), main button:has-text("Tap")').first().click()
   await expect.poll(async () => {
@@ -324,7 +324,7 @@ test('a language listens on the device: pick Tagalog, the model gets ready, say 
   await expect(loading).toHaveCount(0)
   await expect(page.getByText('Say this English word in Tagalog')).toBeVisible()
   await page.getByRole('button', { name: '👀 Reveal the Tagalog' }).click()
-  const answer = /Tagalog: "(.+?)"/.exec(await page.getByText(/Tagalog: "/).innerText())?.[1] ?? ''
+  const answer = await page.getByTestId('answer-word').innerText()
   expect(answer).not.toBe('')
   await expect.poll(async () => {
     await page.evaluate((w) => (window as unknown as { __moonSay: (t: string) => boolean }).__moonSay(w), answer)
@@ -348,7 +348,7 @@ test('if on-device listening can’t load, the language uses the browser’s lis
   await expect.poll(() => page.evaluate(() => (window as unknown as { __rec: { lang: string } | null }).__rec?.lang ?? null)).toBe('fil-PH')
   await expect(page.getByTestId('listener-loading')).toHaveCount(0)
   await page.getByRole('button', { name: '👀 Reveal the Tagalog' }).click()
-  const answer = /Tagalog: "(.+?)"/.exec(await page.getByText(/Tagalog: "/).innerText())?.[1] ?? ''
+  const answer = await page.getByTestId('answer-word').innerText()
   await expect.poll(async () => {
     await page.evaluate((w) => (window as unknown as { __say: (t: string) => boolean }).__say(w), answer)
     return state.learners[0].lifetime_stars
@@ -368,7 +368,7 @@ test('Japanese is shown in English letters and heard in Japanese script', async 
   await signIn(page)
   await page.getByRole('button', { name: 'Play as Ethan' }).click()
   await page.getByRole('button', { name: '👀 Reveal the Japanese' }).click()
-  const shown = /Japanese: "(.+?)"/.exec(await page.getByText(/Japanese: "/).innerText())?.[1] ?? ''
+  const shown = await page.getByTestId('answer-word').innerText()
   expect(shown).toMatch(/^[a-z' ]+$/)
   const native: Record<string, string> = { konnichiwa: 'こんにちは', arigatou: 'ありがとう', onegaishimasu: 'お願いします', hai: 'はい', iie: 'いいえ',
     sayounara: 'さようなら', 'ohayou gozaimasu': 'おはようございます', oyasuminasai: 'おやすみなさい', sumimasen: 'すみません', gomennasai: 'ごめんなさい' }
@@ -432,9 +432,75 @@ test('the language list: open it, pick Tagalog, and the tile shows Tagalog right
   await expect(page.getByRole('group', { name: 'Choose a language' })).toHaveCount(0)
 })
 
+test('Iris says language words in her own voice, slower, at full volume; Account can switch to a native voice', async ({ page }) => {
+  await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', mode: 'tagalog' })] })
+  await page.addInitScript(() => {
+    const said: string[] = []
+    ;(window as unknown as { __said: string[] }).__said = said
+    const synth = window.speechSynthesis
+    synth.speak = (u: SpeechSynthesisUtterance) => { said.push(`${u.lang}|${u.rate.toFixed(2)}|${u.volume}|${u.text}`); setTimeout(() => u.onend?.(new Event('end') as SpeechSynthesisEvent), 5) }
+    synth.getVoices = () => []
+  })
+  await signIn(page)
+  await page.getByRole('button', { name: 'Play as Ethan' }).click()
+  await expect(page.getByText('Say this English word in Tagalog')).toBeVisible()
+  const said = () => page.evaluate(() => (window as unknown as { __said: string[] }).__said)
+  // "<English> is" or "In Tagalog, you'd say:", then the word itself.
+  const word = async () => {
+    const all = await said()
+    const i = all.findIndex((x) => / is$|you'd say:$/.test(x))
+    return i >= 0 ? all[i + 1] ?? null : null
+  }
+  await expect.poll(async () => {
+    if (!(await word())) await page.getByRole('button', { name: /Ask Iris/ }).click()
+    return word()
+  }, { timeout: 10000, intervals: [1000] }).toMatch(/^en-US\|0\.85\|1\|\S/)
+  expect((await said()).every((x) => x.startsWith('en-US|') && x.split('|')[2] === '1')).toBe(true)
+  // Account: a native speaker voice instead.
+  await page.goto('/Language-Stars/')
+  await page.getByRole('button', { name: /Account/ }).click()
+  const choice = page.getByTestId('language-voice')
+  await expect(choice.getByRole('radio', { name: /^Iris/ })).toBeChecked()
+  await choice.getByRole('radio', { name: /native speaker/ }).check()
+  expect(await page.evaluate(() => localStorage.getItem('language-stars.language-voice'))).toBe('native')
+})
+
+test('Ask Iris: the answer and how to say it show big, the sentence sits under the card, and Hold to talk is on for that word only', async ({ page }) => {
+  await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', mode: 'spanish', spanish_level: 11 })] })
+  await page.setViewportSize({ width: 700, height: 900 })
+  await signIn(page)
+  await page.getByRole('button', { name: 'Play as Ethan' }).click()
+  await expect(page.getByText('Say this English word in Spanish')).toBeVisible()
+  await expect(page.getByTestId('hold-to-talk')).toHaveCount(0)
+  await page.getByRole('button', { name: /Ask Iris/ }).click()
+  await expect(page.getByTestId('answer-word')).toBeVisible()
+  await expect(page.getByTestId('answer-sound')).toBeVisible()
+  const hold = page.getByTestId('hold-to-talk')
+  await expect(hold).toBeVisible()
+  // The instructions are in the microphone box, with the button.
+  const panel = page.getByTestId('mic-panel')
+  await expect(panel.getByTestId('hold-to-talk')).toBeVisible()
+  await expect(panel.getByRole('status')).toContainText(/Hold 🎤 and say|Iris/)
+  // The sentence is under the word card, not inside it, and smaller than the word.
+  const phrase = page.getByTestId('phrase')
+  if (await phrase.count()) {
+    const card = (await page.getByTestId('answer').boundingBox())!
+    const p = (await phrase.boundingBox())!
+    expect(p.y).toBeGreaterThan(card.y + card.height)
+  }
+  // The word card is centred over the buttons.
+  const cardBox = (await page.getByText('Say this English word in Spanish').locator('xpath=..').boundingBox())!
+  const panelBox = (await panel.boundingBox())!
+  expect(Math.abs(cardBox.x + cardBox.width / 2 - (panelBox.x + panelBox.width / 2))).toBeLessThan(3)
+  // Next word: back to open listening (Hold to talk wasn't switched on in the menu).
+  await page.getByRole('button', { name: /Next/ }).click()
+  await expect(hold).toHaveCount(0)
+})
+
 test('asking Iris again and again gives more pronunciation help', async ({ page }) => {
   await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', mode: 'japanese' })] })
   await page.addInitScript(() => {
+    localStorage.setItem('language-stars.language-voice', 'native')
     const said: string[] = []
     ;(window as unknown as { __said: string[] }).__said = said
     const synth = window.speechSynthesis
@@ -693,7 +759,7 @@ test('a language the browser can’t listen in falls back to English listening i
   await signIn(page)
   await page.getByRole('button', { name: 'Play as Ethan' }).click()
   await page.getByRole('button', { name: '👀 Reveal the Tagalog' }).click()
-  const answer = /Tagalog: "(.+?)"/.exec(await page.getByText(/Tagalog: "/).innerText())?.[1] ?? ''
+  const answer = await page.getByTestId('answer-word').innerText()
   expect(answer).not.toBe('')
   await expect.poll(async () => {
     await page.evaluate((w) => (window as unknown as { __say: (t: string) => boolean }).__say(w), answer)
@@ -786,7 +852,7 @@ for (const how of ['language-not-supported', 'silent'] as const) {
     await signIn(page)
     await page.getByRole('button', { name: 'Play as Ethan' }).click()
     await page.getByRole('button', { name: '👀 Reveal the Tagalog' }).click()
-    const answer = /Tagalog: "(.+?)"/.exec(await page.getByText(/Tagalog: "/).innerText())?.[1] ?? ''
+    const answer = await page.getByTestId('answer-word').innerText()
     if (how === 'silent') {
       await expect.poll(() => page.evaluate(() => (window as unknown as { __rec?: { lang: string; running: boolean } }).__rec?.running && (window as unknown as { __rec: { lang: string } }).__rec.lang)).toBe('fil-PH')
       for (let i = 0; i < 3; i++) await page.evaluate(() => (window as unknown as { __speechStart: () => boolean }).__speechStart())
@@ -964,13 +1030,13 @@ test('browser shortcuts (⌘R, ⌘⇧R, Ctrl+R) are left to the browser; Shift a
   await page.keyboard.down('Meta')
   await page.keyboard.press('Shift')
   await page.keyboard.up('Meta')
-  await expect(page.getByText(/Tagalog: "/)).toHaveCount(0)
+  await expect(page.getByTestId('answer-word')).toHaveCount(0)
   await page.keyboard.down('Shift')
   await page.keyboard.press('KeyR')
   await page.keyboard.up('Shift')
-  await expect(page.getByText(/Tagalog: "/)).toHaveCount(0)
+  await expect(page.getByTestId('answer-word')).toHaveCount(0)
   await page.keyboard.press('Shift')
-  await expect(page.getByText(/Tagalog: "/)).toBeVisible()
+  await expect(page.getByTestId('answer-word')).toBeVisible()
 })
 
 test('star map stays a dark night sky with bright stars in dark mode', async ({ page }) => {

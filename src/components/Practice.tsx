@@ -30,7 +30,7 @@ import { useBackgroundMic } from './practice/useBackgroundMic'
 import { QuizCard } from './practice/QuizCard'
 import { ReadingWord } from './practice/ReadingWord'
 import { ReadyGate, type GateState } from './practice/ReadyGate'
-import { SpanishCard } from './practice/SpanishCard'
+import { PhraseCard, SpanishCard } from './practice/SpanishCard'
 import { SpellingCard } from './practice/SpellingCard'
 import { RoundCelebration, type Celebration } from './practice/RoundCelebration'
 import { Album, type AlbumTab } from './Album'
@@ -205,8 +205,11 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
   const [noisyOffer, setNoisyOffer] = useState(false)
   // English listening for Tagalog / Farsi: after a few close tries, the learner can say "I said it".
   const [selfCheck, setSelfCheck] = useState(false)
-  const holdRef = useRef(holdToTalk)
-  useEffect(() => { holdRef.current = holdToTalk }, [holdToTalk])
+  // Ask Iris turns Hold to talk on for the rest of that word (the engine says when).
+  const [askHold, setAskHold] = useState(false)
+  const holdOn = holdToTalk || askHold
+  const holdRef = useRef(holdOn)
+  useEffect(() => { holdRef.current = holdOn }, [holdOn])
   const chooseHold = (on: boolean) => { setHoldToTalk(on); local.set('hold-to-talk', on ? '1' : '0'); setNoisyOffer(false); engineRef.current?.setHoldToTalk(on) }
   const holdStart = () => { setHolding(true); engineRef.current?.holdStart() }
   const holdEnd = () => { setHolding(false); engineRef.current?.holdEnd() }
@@ -595,6 +598,7 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
       noisy: () => { if (local.get('hold-to-talk-offer') !== 'no') setNoisyOffer(true) },
       selfCheck: (on) => setSelfCheck(on),
       audioLive: () => goNow(),
+      holdChanged: (on) => { setAskHold(on); if (!on) setHolding(false) },
       listenerLoading: (mb, name, saved, total) => {
         if (mb === null) {
           setListenLoad(null)
@@ -902,7 +906,7 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
         </div>
 
         <section className={`relative flex w-full max-w-2xl flex-col items-center justify-center rounded-3xl border-4 bg-white/95 p-6 text-center shadow-xl backdrop-blur-md transition-all duration-300 sm:p-8 ${success ? 'border-emerald-400' : 'border-indigo-100'}`}>
-          {item && reading && <ReadyGate state={holdToTalk ? 'off' : gate}><ReadingWord item={item} tileKey={`${learner.id}-${index}-${item.key}`} /></ReadyGate>}
+          {item && reading && <ReadyGate state={holdOn ? 'off' : gate}><ReadingWord item={item} tileKey={`${learner.id}-${index}-${item.key}`} /></ReadyGate>}
 
           {item?.spell && spellingMode && (
             <SpellingCard item={item} revealed={revealed} spelled={spelled} spellMiss={spellMiss} success={success} beeInfo={beeInfo}
@@ -910,35 +914,14 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
               keyboardActive={!anyModal} onStartOver={() => engineRef.current?.retryWord()} onTypeInstead={() => { engineRef.current?.startTyping(); setTyping('') }} />
           )}
 
-          {item?.spanish && spanish && <ReadyGate state={holdToTalk ? 'off' : gate}><SpanishCard language={lang?.name ?? 'Spanish'} spanish={item.spanish} revealed={revealed} onReveal={() => setRevealed(true)} phraseShown={phraseShown} soundHint={soundHint} /></ReadyGate>}
+          {item?.spanish && spanish && <ReadyGate state={holdOn ? 'off' : gate}><SpanishCard language={lang?.name ?? 'Spanish'} spanish={item.spanish} revealed={revealed} onReveal={() => setRevealed(true)} soundHint={soundHint} /></ReadyGate>}
+
+          {/* The example sentence sits right under the word. */}
+          {item?.spanish && spanish && phraseShown && item.spanish.phraseEs && !quiz && <PhraseCard phrase={item.spanish.phraseEs} meaning={item.spanish.phraseEn} />}
 
           {quiz && <QuizCard quiz={quiz} onAnswer={answerQuiz} />}
 
-          <div role="status" aria-live="polite" className={`mt-2 mb-5 ${quiz ? 'hidden' : ''} w-full max-w-lg rounded-2xl border px-4 py-3 transition-colors ${toneClass[feedback.tone]}`}>
-            {listenLoad && !quiz ? (
-              <div data-testid="listener-loading">
-                <div className="font-kids text-lg font-bold sm:text-xl">{listenLoad.saved ? '🎧' : '📥'} Getting Iris ready to hear {listenLoad.name}…</div>
-                <div className="mt-0.5 text-xs opacity-80 sm:text-sm">
-                  {listenLoad.saved
-                    ? 'Opening it on this device. Just a moment.'
-                    : `First time only: about ${listenLoad.total} MB${listenLoad.mb >= 1 ? ` (${Math.min(Math.round(listenLoad.mb), listenLoad.total)} MB so far)` : ''}. It stays on this device, and your voice never leaves it.`}
-                </div>
-              </div>
-            ) : gate === 'waiting' && !holdToTalk && (reading || spanish) && feedback.tone === 'listening' ? (
-              // The word stays hidden here too until Iris is listening.
-              <>
-                <div className="font-kids text-lg font-bold sm:text-xl">🎤 Get ready…</div>
-                <div className="mt-0.5 text-xs opacity-80 sm:text-sm">The word appears as soon as Iris is listening.</div>
-              </>
-            ) : (
-              <>
-                <div className="font-kids text-lg font-bold sm:text-xl">{feedback.title}</div>
-                <div className="mt-0.5 text-xs opacity-80 sm:text-sm">{feedback.sub}</div>
-              </>
-            )}
-          </div>
-
-          <div className={`grid w-full max-w-lg grid-cols-2 gap-2.5 sm:gap-3 ${quiz ? 'hidden' : ''}`}>
+          <div className={`mx-auto mt-2 grid w-full max-w-lg grid-cols-2 gap-2.5 sm:gap-3 ${quiz ? 'hidden' : ''}`}>
             {micTip && (
               <div className="col-span-2 rounded-2xl border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-950" role="status" data-testid="mic-always-tip">
                 <div className="font-bold">🎤 Stop the “allow microphone?” question</div>
@@ -950,7 +933,7 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
                 </div>
               </div>
             )}
-            {noisyOffer && !holdToTalk && (
+            {noisyOffer && !holdOn && (
               <div className="col-span-2 flex flex-wrap items-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950" role="status">
                 <span className="flex-1">🗣️ Other people are talking nearby. Want Iris to listen only while you hold the button?</span>
                 <button type="button" className="rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-bold text-white" onClick={() => chooseHold(true)}>Turn on Hold to talk</button>
@@ -958,23 +941,49 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
                 <button type="button" className="text-xs font-bold text-amber-800 underline" onClick={() => { setNoisyOffer(false); local.set('hold-to-talk-offer', 'no') }}>No thanks</button>
               </div>
             )}
-            {holdToTalk ? (
+            {/* One box for the microphone: what to do (and what Iris heard), then the button. */}
+            <div className={`col-span-2 rounded-2xl border p-2.5 transition-colors ${toneClass[feedback.tone]}`} data-testid="mic-panel">
+            <div role="status" aria-live="polite" className="px-2 pt-1 pb-3">
+              {listenLoad && !quiz ? (
+                <div data-testid="listener-loading">
+                  <div className="font-kids text-lg font-bold sm:text-xl">{listenLoad.saved ? '🎧' : '📥'} Getting Iris ready to hear {listenLoad.name}…</div>
+                  <div className="mt-0.5 text-xs opacity-80 sm:text-sm">
+                    {listenLoad.saved
+                      ? 'Opening it on this device. Just a moment.'
+                      : `First time only: about ${listenLoad.total} MB${listenLoad.mb >= 1 ? ` (${Math.min(Math.round(listenLoad.mb), listenLoad.total)} MB so far)` : ''}. It stays on this device, and your voice never leaves it.`}
+                  </div>
+                </div>
+              ) : gate === 'waiting' && !holdOn && (reading || spanish) && feedback.tone === 'listening' ? (
+                // The word stays hidden here too until Iris is listening.
+                <>
+                  <div className="font-kids text-lg font-bold sm:text-xl">🎤 Get ready…</div>
+                  <div className="mt-0.5 text-xs opacity-80 sm:text-sm">The word appears as soon as Iris is listening.</div>
+                </>
+              ) : (
+                <>
+                  <div className="font-kids text-lg font-bold sm:text-xl">{feedback.title}</div>
+                  <div className="mt-0.5 text-xs opacity-80 sm:text-sm">{feedback.sub}</div>
+                </>
+              )}
+            </div>
+            {holdOn ? (
               <button type="button" aria-pressed={holding} data-testid="hold-to-talk"
                 onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); holdStart() }}
                 onPointerUp={holdEnd} onPointerCancel={holdEnd} onContextMenu={(e) => e.preventDefault()}
-                className={`col-span-2 flex touch-none select-none items-center justify-center gap-2 rounded-2xl px-6 py-5 font-kids text-lg font-bold text-white shadow-lg transition ${holding ? 'scale-[0.98] bg-rose-600 animate-pulse-ring' : 'bg-gradient-to-r from-emerald-500 to-teal-600'}`}>
+                className={`flex w-full touch-none select-none items-center justify-center gap-2 rounded-2xl px-6 py-5 font-kids text-lg font-bold text-white shadow-lg transition ${holding ? 'scale-[0.98] bg-rose-600 animate-pulse-ring' : 'bg-gradient-to-r from-emerald-500 to-teal-600'}`}>
                 <span className={`h-3 w-3 rounded-full ${holding ? 'animate-ping bg-white' : 'bg-white/90'}`} />
                 <span>{holding ? 'Listening… let go when done' : '🎤 Hold to talk'}</span>
                 <span className="hidden rounded-full bg-black/15 px-2 py-0.5 font-sans text-xs [@media(pointer:fine)]:inline">hold {isMac ? 'Return' : 'Enter'}</span>
               </button>
             ) : (
             <button type="button" onClick={async () => { if (micHelp === null && (await micBlocked())) setMicHelp('blocked'); else engineRef.current?.listenNow() }}
-              className={`col-span-2 flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 px-6 py-4 font-kids text-lg font-bold text-white shadow-lg transition hover:from-emerald-600 hover:to-teal-700 active:scale-95 ${mic.state === 'listening' ? 'animate-pulse-ring' : ''}`}>
+              className={`flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 px-6 py-4 font-kids text-lg font-bold text-white shadow-lg transition hover:from-emerald-600 hover:to-teal-700 active:scale-95 ${mic.state === 'listening' ? 'animate-pulse-ring' : ''}`}>
               <span className={`h-3 w-3 rounded-full ${mic.state === 'listening' ? 'animate-ping bg-emerald-200' : mic.state === 'warming' ? 'bg-amber-200' : 'bg-white/90'}`} />
               <span>{mic.label === 'Listen Now' ? '🎤 Listen' : mic.label}</span>
               <span className="hidden rounded-full bg-black/15 px-2 py-0.5 font-sans text-xs [@media(pointer:fine)]:inline">{isMac ? 'Return' : 'Enter'}</span>
             </button>
             )}
+            </div>
             <button type="button" onClick={() => engineRef.current?.coach()}
               className="flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-indigo-500 to-blue-600 px-4 py-3.5 font-kids text-base font-bold text-white shadow-md transition hover:from-indigo-600 hover:to-blue-700 active:scale-95 sm:text-lg">
               {lang && asks === 1 ? '🐢 Slower, please' : lang && asks >= 2 ? '🧩 Piece by piece' : '💬 Ask Iris'} <span className="hidden rounded-full bg-black/15 px-2 py-0.5 font-sans text-xs [@media(pointer:fine)]:inline">Space</span>

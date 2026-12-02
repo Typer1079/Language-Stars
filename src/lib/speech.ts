@@ -1,5 +1,15 @@
 // Browser speech: recognition (the learner's voice) and synthesis (the coach's voice).
 // Audio is handled by the browser's own speech service; this app never records or uploads it.
+import { local } from './storage'
+
+/**
+ * Who says the words in a language: Iris herself (the default: one familiar voice, as loud as the
+ * rest of what she says), or the device's voice for that language (a truer accent, but a different
+ * voice, and often quicker or quieter).
+ */
+export type LanguageVoice = 'iris' | 'native'
+export const languageVoice = (): LanguageVoice => (local.get('language-voice') === 'native' ? 'native' : 'iris')
+export const setLanguageVoice = (v: LanguageVoice) => local.set('language-voice', v)
 
 export interface VoiceSegment {
   text: string
@@ -201,6 +211,7 @@ export function speakSegments(segments: VoiceSegment[], done: () => void, speed 
     // A touch brighter and closer to a normal speaking pace sounds warmer than slow and flat.
     u.rate = seg.rate ?? (seg.lang.startsWith('en') ? 1.0 : 0.9) * speed
     u.pitch = 1.1
+    u.volume = 1
     u.onend = next
     u.onerror = next
     window.speechSynthesis.speak(u)

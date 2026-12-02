@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { downloadText } from '../lib/download'
 import { dbMessage, deleteLearner, deleteMyAccount, listAudit, type AuditEntry } from '../lib/learnersApi'
-import { irisVoiceName } from '../lib/speech'
+import { irisVoiceName, languageVoice, setLanguageVoice, type LanguageVoice } from '../lib/speech'
 import { supabase } from '../lib/supabase'
 import { SignInMethods } from './FaceId'
 import type { Learner } from '../lib/types'
@@ -47,6 +47,7 @@ function describe(e: AuditEntry, names: Map<string, string>): string {
 export default function Account(p: Props) {
   const [audit, setAudit] = useState<AuditEntry[] | null>(null)
   const [auditErr, setAuditErr] = useState('')
+  const [voice, setVoice] = useState<LanguageVoice>(languageVoice)
   const [message, setMessage] = useState('')
   const [deleteId, setDeleteId] = useState('')
   const [confirmName, setConfirmName] = useState('')
@@ -120,8 +121,20 @@ export default function Account(p: Props) {
       <section className="card space-y-2">
         <h2 className="font-semibold">💬 Iris’s voice</h2>
         <p className="text-sm text-slate-600">On this device Iris uses: <b>{irisVoiceName()}</b></p>
+        <fieldset className="space-y-1" data-testid="language-voice">
+          <legend className="text-sm font-semibold">Words in a language are said by</legend>
+          {([
+            ['iris', 'Iris', 'Same voice and volume as the rest of what she says, a little slower. Japanese, Korean and Chinese are said from their English letters.'],
+            ['native', 'A native speaker voice', 'The device’s voice for that language: a truer accent, but a different voice, often quicker or quieter. Iris uses it only if the device has one.'],
+          ] as [LanguageVoice, string, string][]).map(([v, label, hint]) => (
+            <label key={v} className="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 p-2 text-sm has-[:checked]:border-indigo-400 has-[:checked]:bg-indigo-50">
+              <input type="radio" name="language-voice" className="mt-1" checked={voice === v} onChange={() => { setLanguageVoice(v); setVoice(v) }} />
+              <span><b>{label}</b><span className="block text-xs text-slate-500">{hint}</span></span>
+            </label>
+          ))}
+        </fieldset>
         <p className="text-xs text-slate-500">
-          For the most natural voice on iPhone or iPad: <b>Settings → Accessibility → Spoken Content → Voices → English</b>, download <b>Ava (Premium)</b> or <b>Zoe (Premium)</b>, and under Spanish, <b>Paulina (Premium)</b>. For Tagalog, Japanese, Korean or Chinese, download a voice for that language the same way. Iris picks them up automatically; with no voice for a language, she spells it out in English letters instead. On a Mac it’s System Settings → Accessibility → Spoken Content → System Voice → Manage Voices.
+          For the most natural voice on iPhone or iPad: <b>Settings → Accessibility → Spoken Content → Voices → English</b>, download <b>Ava (Premium)</b> or <b>Zoe (Premium)</b>. For a native speaker voice, download one for that language the same way (for example <b>Paulina (Premium)</b> under Spanish). On a Mac it’s System Settings → Accessibility → Spoken Content → System Voice → Manage Voices.
         </p>
       </section>
 

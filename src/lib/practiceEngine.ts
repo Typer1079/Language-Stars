@@ -2,7 +2,7 @@ import { isWordMatch } from './match'
 import { isLanguageAnswer } from './languageMatch'
 import { levelItems, type PracticeItem } from './progress'
 import { soundPieces, soundsLike } from './pronounce'
-import { canFilterNoise, createRecognition, getCleanMicTrack, releaseCleanMic, speakSegments, cancelSpeech, hasVoice, IS_IOS, type RecognitionLike, type VoiceSegment } from './speech'
+import { canFilterNoise, createRecognition, getCleanMicTrack, releaseCleanMic, speakSegments, cancelSpeech, hasVoice, IS_IOS, languageVoice, type RecognitionLike, type VoiceSegment } from './speech'
 import type { Mode } from './types'
 import { ENCOURAGING_NICKNAMES } from './wordBanks'
 import { wordHelp } from './phonics'
@@ -77,6 +77,8 @@ export interface EngineHooks {
   micTrouble?(kind: 'busy' | 'nostart' | 'quiet'): void
   /** Sound is actually coming in from the microphone now (not just "starting"). */
   audioLive?(): void
+  /** Hold to talk turned on (by Ask Iris, for this word) or back off (next word). */
+  holdChanged?(on: boolean): void
   /**
    * On-device listening is getting ready: MB downloaded so far (0 at the start), then null when it's
    * ready. saved: the model was already on this device (opening it, no download).
@@ -141,6 +143,8 @@ export class PracticeEngine {
   private silentTimer: ReturnType<typeof setTimeout> | undefined
   private silentRuns = 0
   private holdMode = false
+  /** Hold to talk was turned on by Ask Iris, for this word only. */
+  private askHold = false
   private holding = false
   private releaseTimer: ReturnType<typeof setTimeout> | undefined
   /** Everything heard for this item so far, across microphone sessions (iPhone restarts the mic after each pause). */
@@ -203,6 +207,12 @@ export class PracticeEngine {
     this.typingMode = false
     this.asks = 0
     this.englishTries = 0
+    if (this.askHold) {
+      this.askHold = false
+      this.holdMode = false
+      this.holding = false
+      this.hooks.holdChanged?.(false)
+    }
     this.hooks.selfCheck?.(false)
     this.hooks.soundHint?.(null)
     this.hooks.asks?.(0)
@@ -411,6 +421,7 @@ export class PracticeEngine {
 
   /** Turn "hold to talk" on or off (noisy rooms: only listen while the button is held). */
   setHoldToTalk(on: boolean) {
+    this.askHold = false
     if (this.holdMode === on) return
     this.holdMode = on
     this.holding = false
@@ -467,6 +478,15 @@ export class PracticeEngine {
     this.gen = gen
     this.coachingActive = true
     this.usedCoach = true
+    // After Ask Iris, the learner answers with Hold to talk (for this word): Iris has just spoken,
+    // and holding the button means only the learner's answer is heard. Not in Spelling Bee.
+    if (!this.holdMode && this.mode !== 'spelling') {
+      this.holdMode = true
+      this.askHold = true
+      this.holding = false
+      this.hooks.log('HOLD_TO_TALK', 'on after Ask Iris')
+      this.hooks.holdChanged?.(true)
+    }
     const callout = this.callout()
     const item = this.item
 
@@ -599,10 +619,19 @@ export class PracticeEngine {
     return subject(this.mode).language
   }
 
-  /** Iris says a word in the language, or, with no voice for it on this device, its English-letter spelling. */
+  /** The device's voice for this language says its words (chosen in Account, and only if it has one). */
+  private nativeVoice(): boolean {
+    return languageVoice() === 'native' && hasVoice(this.lang!.voiceLang)
+  }
+
+  /**
+   * A word in the language. Normally Iris says it herself, in her own voice and volume, a little
+   * slower so it's easy to catch (English letters for Japanese, Korean and Chinese). With "native
+   * speaker" chosen, the device's voice for the language says it.
+   */
   private foreign(native: string, romanized: string): VoiceSegment {
     const l = this.lang!
-    return hasVoice(l.voiceLang) ? { text: native, lang: l.voiceLang } : { text: romanized, lang: 'en-US' }
+    return this.nativeVoice() ? { text: native, lang: l.voiceLang } : { text: romanized, lang: 'en-US', rate: 0.85 }
   }
 
   /**
@@ -615,7 +644,7 @@ export class PracticeEngine {
     const e = item.spanish!
     const { en, es, phraseEs, phraseEn } = e
     const native = e.say ?? es
-    const voiced = hasVoice(lang.voiceLang)
+    const voiced = this.nativeVoice()
     const word = this.foreign(native, es)
     const slow = (rate: number): VoiceSegment => ({ ...word, rate })
     const hint = soundsLike(es)

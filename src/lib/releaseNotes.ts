@@ -12,6 +12,18 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.16.1',
+    date: '2026-12-02',
+    title: 'Iris says the words herself, and a clearer practice screen',
+    items: [
+      '🎤 After you ask Iris, Hold to talk turns on for that word: hold the button, say it, let go. The next word goes back to normal listening (unless Hold to talk is on in the menu).',
+      '🔤 When the answer is shown, the word in the language and how to say it are big, right under the English word. The example sentence sits under the card, smaller.',
+      '📦 The microphone box now has everything in one place: what to do, what Iris heard, and the button. The word card is centred over the buttons.',
+      '🗣️ When you ask for help in a language, Iris now says the word in her own voice, at the same volume as everything else, and a little slower so it’s easy to hear. Before, the device’s voice for that language said it, which could sound quicker, quieter and like someone else.',
+      '⚙️ Prefer a native accent? Account → Iris’s voice → “A native speaker voice” brings the language voice back (if the device has one).',
+    ],
+  },
+  {
     version: '1.16.0',
     date: '2026-12-01',
     title: 'Iris listens on your device',

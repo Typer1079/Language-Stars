@@ -2,6 +2,22 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.16.1 — 2026-12-02
+No database update.
+- **Hold to talk after Ask Iris**: `coach()` turns hold mode on for the current word (not Spelling
+  Bee); `load()` turns it back off unless the learner chose Hold to talk (`askHold`, hook
+  `holdChanged`). Logged `HOLD_TO_TALK on after Ask Iris`.
+- **Practice layout**: the revealed answer (`answer-word`) and its pronunciation (`answer-sound`:
+  the item's phonetic, else `soundsLike()` syllables) are large inside the word card; the example
+  sentence moved out of the card into `PhraseCard`, below it; the status text moved into one
+  `mic-panel` box with the Listen / Hold to talk button. The language card is centred (`mx-auto`).
+- **Language words in Iris's voice** (`languageVoice()` in `speech.ts`, default `'iris'`): help in a
+  language says the word with Iris's English voice at rate 0.85 (romanized for Japanese, Korean,
+  Chinese; English-letter "sounds like" pieces for the slow steps), instead of the device's voice for
+  the language. Account → Iris's voice → "A native speaker voice" (`local['language-voice'] =
+  'native'`) restores the old behavior where the device has that voice. Every utterance sets
+  `volume = 1`.
+
 ## 1.16.0 — 2026-12-01
 On-device listening for languages. No database update.
 - **Moonshine** (`@moonshine-ai/moonshine-wasm` 0.1.6, MIT; `src/lib/moonshine.ts`): language subjects
