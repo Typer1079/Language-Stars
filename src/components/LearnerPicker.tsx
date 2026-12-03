@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { VersionTag } from './VersionTag'
 import type React from 'react'
 import { activeLevel, maxLevel } from '../lib/progress'
 import { FaceIdOffer } from './FaceId'
@@ -65,7 +66,7 @@ export default function LearnerPicker(p: Props) {
           <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-2xl shadow-md">⭐</div>
           <div>
             <h1 className="font-kids text-2xl font-bold leading-tight">Who’s learning?</h1>
-            <p className="text-xs text-slate-500">Tap a learner to start</p>
+            <p className="text-xs text-slate-500">Tap a learner to start · <VersionTag /></p>
           </div>
         </div>
         <div className="flex flex-wrap justify-end gap-2">

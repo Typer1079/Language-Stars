@@ -12,6 +12,14 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.17.2',
+    date: '2026-12-03',
+    title: 'Version number where you can see it',
+    items: [
+      '🔢 The version (like v1.17.2) now shows at the bottom of the sign-in page and under “Who’s learning?”, so it’s easy to check a device has the latest. Tap or hover it for the build details.',
+    ],
+  },
+  {
     version: '1.17.1',
     date: '2026-12-03',
     title: 'Hold to talk counts again, and only when needed',

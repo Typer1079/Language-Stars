@@ -3,6 +3,7 @@ import { faceIdMessage, faceIdOnDevice, faceIdSupported, signInWithFaceId, wasCa
 import { supabase } from '../lib/supabase'
 import InstallApp from './InstallApp'
 import { AgreementChecks, LegalLinks } from './Legal'
+import { VersionTag } from './VersionTag'
 import { StartDeviceLink } from './Devices'
 import { TERMS_VERSION } from '../lib/legal'
 import { KEYS, local } from '../lib/storage'
@@ -172,7 +173,7 @@ export default function Auth() {
       {/* System use notification (NIST 800-53 AC-8). */}
       <p className="mt-10 text-center text-[11px] leading-relaxed text-slate-500">
         Private family app for authorized users only. Activity on learner profiles is logged.
-        <br /><LegalLinks />
+        <br /><LegalLinks /> · <VersionTag />
       </p>
     </div>
   )

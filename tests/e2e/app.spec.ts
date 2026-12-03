@@ -1284,3 +1284,13 @@ test('microphone on but no words at all: Tagalog moves from Philippine to US Eng
   await expect(page.getByRole('dialog', { name: 'Iris can’t hear you' })).toBeVisible({ timeout: 8000 })
   await expect(page.getByRole('dialog', { name: 'Iris can’t hear you' }).getByRole('button', { name: '🗣️ Turn on Hold to talk' })).toBeVisible()
 })
+
+test('the version shows on the sign-in page and on Who’s learning?', async ({ page }) => {
+  await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan' })] })
+  const version = JSON.parse(await (await import('node:fs/promises')).readFile('package.json', 'utf8')).version as string
+  await page.goto('/Language-Stars/')
+  await expect(page.getByTestId('app-version')).toHaveText(`v${version}`)
+  await signIn(page)
+  await expect(page.getByText('Who’s learning?')).toBeVisible()
+  await expect(page.getByTestId('app-version')).toHaveText(`v${version}`)
+})

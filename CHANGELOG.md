@@ -2,6 +2,11 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.17.2 — 2026-12-03
+No database update.
+- `VersionTag` (`v1.17.2`, full build in its title) on the sign-in page footer and under "Who's
+  learning?".
+
 ## 1.17.1 — 2026-12-03
 No database update.
 - **Hold to talk with on-device listening**: letting go stopped listening after 1.2 s, before Whisper
