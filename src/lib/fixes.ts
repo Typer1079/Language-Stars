@@ -95,6 +95,11 @@ export const KNOWN_FIXES: KnownFix[] = [
     match: (p) => p.mode === 'reading' && struggle(p.kind) && /^[a-z]{6}$/i.test((p.item ?? '').trim()),
   },
   {
+    id: 'moonshine-invalid-argument', version: '1.16.2',
+    title: 'On-device listening couldn’t open the language models ("Invalid argument") and is off until Moonshine’s web library catches up',
+    match: (p) => /LISTEN_LOCAL — (?:failed|loading)/.test(p.log ?? ''),
+  },
+  {
     id: 'languages-removed', version: '1.16.0',
     title: 'French, Portuguese and Farsi were taken out (no on-device listening for them), so their reports are closed',
     match: (p) => ['french', 'portuguese', 'farsi'].includes(p.mode ?? ''),

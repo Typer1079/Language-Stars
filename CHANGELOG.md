@@ -2,6 +2,18 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.16.2 — 2026-12-03
+No database update.
+- **On-device listening off** (`WEB_LIBRARY_READY = false` in `moonshine.ts`). The published
+  `@moonshine-ai/moonshine-wasm` 0.1.6 rejects the `tiny-streaming-{tl,es,ja,zh}` models
+  (`frontend.model.ort` + `frontend.weights.ort`) with "Invalid argument" in `loadTranscriber`; its
+  catalog only has older models for English, Japanese and Korean. Reproduced in Chrome on the live
+  site; Moonshine's current source reads the new files, so a newer web build should be all it takes.
+  On iPhone the failed attempt also left Safari's own recognition hearing nothing.
+- When on-device listening is used again: the stream is created before the microphone opens, and a
+  failure shuts the audio engine down (`capture.shutdown()`), so the fallback starts clean.
+- Known fix `moonshine-invalid-argument` closes reports from 1.16.0/1.16.1 that tried it.
+
 ## 1.16.1 — 2026-12-02
 No database update.
 - **Hold to talk after Ask Iris**: `coach()` turns hold mode on for the current word (not Spelling

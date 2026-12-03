@@ -12,6 +12,14 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.16.2',
+    date: '2026-12-03',
+    title: 'On-device listening paused',
+    items: [
+      '⏸️ The on-device listening from 1.16.0 is off for now. Moonshine’s web version can’t open its new language models yet, so on iPhone it downloaded the model, failed, and left the browser’s listening hearing nothing. Iris is back to the browser’s listening, as in 1.15.6.',
+    ],
+  },
+  {
     version: '1.16.1',
     date: '2026-12-02',
     title: 'Iris says the words herself, and a clearer practice screen',

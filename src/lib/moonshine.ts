@@ -60,11 +60,22 @@ export function resetMoonshine() {
   capture.release()
 }
 
+/**
+ * Off until Moonshine publishes a web library that can open these models. The published one
+ * (@moonshine-ai/moonshine-wasm 0.1.6) only knows the older model files: the Tagalog, Spanish,
+ * Japanese and Mandarin streaming models fail with "Invalid argument" as soon as they're opened
+ * (seen on iPhone and confirmed in Chrome, Dec 2026), and its catalog has no older Spanish, Mandarin
+ * or Tagalog model either. Moonshine's own source already reads the new files, so turning this back
+ * on should only need the newer library.
+ */
+export const WEB_LIBRARY_READY = false
+
 /** True when this device can listen with Moonshine right now. */
 export function moonshineAvailable(): boolean {
   if (broken) return false
   const g = globalThis as unknown as G
   if (g.__moonshineLib) return true // tests
+  if (!WEB_LIBRARY_READY) return false
   try { if (localStorage.getItem('ls-listen-builtin') === '1') return false } catch { /* storage blocked */ }
   return g.crossOriginIsolated === true && typeof WebAssembly === 'object' && typeof AudioContext !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia)
 }
@@ -212,6 +223,14 @@ const capture = {
     this.node = null
   },
 
+  /** Everything off, including the audio engine (when on-device listening gives up). */
+  shutdown() {
+    this.release()
+    const ctx = this.ctx
+    this.ctx = null
+    void ctx?.close().catch(() => {})
+  },
+
   /**
    * Between turns the microphone stays open briefly so the next word starts instantly. On iPhone and
    * iPad an open microphone makes Iris's voice quiet, so there it goes off right away.
@@ -289,11 +308,11 @@ export class MoonshineRecognition implements RecognitionLike {
         this.onloading?.(null)
       }
       if (s !== this.session) return
-      await capture.open()
-      if (s !== this.session) return
       this.lines = []
       const host = this.host
       const id = `${this.code}-${++streamCount}`
+      // The model's stream first, then the microphone: if the model can't run, the microphone was
+      // never touched and the browser's listening takes over cleanly.
       await host.createStream(this.code, id, { updateInterval: 0.3 })
       host.setListener(id, {
         onLineStarted: (e) => this.onLine(e.line, s, false),
@@ -302,6 +321,11 @@ export class MoonshineRecognition implements RecognitionLike {
         onError: (e) => { this.lastError = String(e.error?.message ?? e.error) },
       })
       await host.start(id)
+      if (s !== this.session) {
+        closeStream(host, id)
+        return
+      }
+      await capture.open()
       if (s !== this.session) {
         closeStream(host, id)
         return
@@ -361,7 +385,8 @@ export class MoonshineRecognition implements RecognitionLike {
     capture.sink = null
     if (this.host && this.streamId) closeStream(this.host, this.streamId)
     this.streamId = null
-    if (release) capture.release()
+    if (broken) capture.shutdown()
+    else if (release) capture.release()
     else capture.releaseSoon()
     setTimeout(() => this.onend?.(), 0)
   }
