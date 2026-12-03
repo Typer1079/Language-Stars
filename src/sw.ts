@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 // The app's service worker: keeps the app working offline (precached build files) and adds the
 // "cross-origin isolation" headers GitHub Pages can't send. Those headers let on-device listening
-// (src/lib/moonshine.ts) use WebAssembly threads.
+// (src/lib/localListening.ts) use WebAssembly threads.
 import { cleanupOutdatedCaches, matchPrecache, precache } from 'workbox-precaching'
 import { clientsClaim } from 'workbox-core'
 
@@ -14,24 +14,16 @@ cleanupOutdatedCaches()
 void self.skipWaiting()
 clientsClaim()
 
-const LIB_CACHE = 'ls-moonshine-lib'
+const LIB_CACHE = 'ls-listening-runtime'
 const scope = new URL(self.registration.scope)
 
-/**
- * The listening worker's own security policy. Its WebAssembly glue builds a few functions at run time
- * (eval), which the page itself never allows; the worker may only load this site's files and fetch
- * Moonshine's models.
- */
-const WORKER_CSP = "default-src 'none'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; connect-src 'self' https://download.moonshine.ai; worker-src 'self'"
-
-/** The same response with the isolation headers added (and the worker policy for the listening files). */
-function isolate(res: Response, worker = false): Response {
+/** The same response with the isolation headers added. */
+function isolate(res: Response): Response {
   if (res.status === 0 || res.type === 'opaque' || res.type === 'opaqueredirect') return res
   const headers = new Headers(res.headers)
   headers.set('Cross-Origin-Opener-Policy', 'same-origin')
   headers.set('Cross-Origin-Embedder-Policy', 'require-corp')
   headers.set('Cross-Origin-Resource-Policy', 'same-origin')
-  if (worker) headers.set('Content-Security-Policy', WORKER_CSP)
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
 }
 
@@ -43,19 +35,19 @@ async function handle(req: Request): Promise<Response> {
   }
   const hit = await matchPrecache(req)
   if (hit) return isolate(hit)
-  if (url.pathname.startsWith(`${scope.pathname}moonshine/`)) {
-    // The listening library (13 MB): saved on first use, so it works offline afterwards.
+  if (url.pathname.startsWith(`${scope.pathname}ort/`)) {
+    // The listening runtime (about 14 MB): saved on first use, so it works offline afterwards.
     const cache = await caches.open(LIB_CACHE)
     const saved = await cache.match(req)
-    if (saved) return isolate(saved, true)
+    if (saved) return isolate(saved)
     const res = await fetch(req)
     if (res.ok) {
       await cache.put(req, res.clone())
-      // The library lives under moonshine/<version>/: a new version replaces the old copy.
-      const dir = url.pathname.slice(0, url.pathname.indexOf('/', `${scope.pathname}moonshine/`.length) + 1)
+      // It lives under ort/<version>/: a new version replaces the old copy.
+      const dir = url.pathname.slice(0, url.pathname.indexOf('/', `${scope.pathname}ort/`.length) + 1)
       for (const old of await cache.keys()) if (!new URL(old.url).pathname.startsWith(dir)) await cache.delete(old)
     }
-    return isolate(res, true)
+    return isolate(res)
   }
   return isolate(await fetch(req))
 }

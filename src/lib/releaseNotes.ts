@@ -12,6 +12,17 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.17.0',
+    date: '2026-12-03',
+    title: 'Iris listens on your device with Whisper',
+    items: [
+      '🎧 Languages are now heard on the device by Whisper, a free speech model that knows Spanish, Tagalog, Japanese, Korean and Mandarin. It works the same in every browser, including the iPhone Home Screen app, and your voice never leaves the device.',
+      '📥 The first time, Iris downloads it once (about 80 MB, for all the languages). The word stays covered until she’s ready. After that it opens in a moment.',
+      '⏱️ Whisper listens for you to finish, then checks what you said, usually within a second or two. With Hold to talk, she checks as soon as you let go.',
+      '⚙️ Account → Iris’s voice can switch languages back to the browser’s own listening. If Whisper can’t run on a device, Iris switches by herself.',
+    ],
+  },
+  {
     version: '1.16.2',
     date: '2026-12-03',
     title: 'On-device listening paused',

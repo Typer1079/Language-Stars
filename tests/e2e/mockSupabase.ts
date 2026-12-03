@@ -279,6 +279,7 @@ export async function mockSupabase(page: Page, init: Partial<MockState> = {}): P
 
 /** Replaces the browser's speech recognition with one the test controls: window.__say('red'). */
 export const FAKE_SPEECH = `
+try { localStorage.setItem('ls-listen-builtin', '1') } catch {}
 window.__rec = null;
 window.__aborts = 0;
 window.__recs = 0;
@@ -295,34 +296,30 @@ window.__say = (t) => { const r = window.__rec; if (!(r && r.running && r.onresu
 `
 
 /**
- * A pretend on-device listening library (src/lib/moonshine.ts): the model "loads" when the test calls
- * __moonReady(), and __moonSay(text) makes it hear text. __moonStreams counts listening sessions.
+ * A pretend Whisper (src/lib/localListening.ts): the model "loads" when the test calls __localReady(),
+ * and __localSay(text) makes the learner say something it writes down as text. __localHeard lists the
+ * languages it was asked to listen in.
  */
-export const FAKE_MOONSHINE = `
-window.__moonStreams = 0;
-window.__moonListener = null;
+export const FAKE_WHISPER = `
 let release;
 const ready = new Promise((r) => { release = r });
-window.__moonReady = () => release();
-window.__moonSay = (text) => {
-  const l = window.__moonListener; if (!l) return false;
-  const line = { id: 'line-' + Math.random(), text };
-  l.onLineTextChanged && l.onLineTextChanged({ line });
-  l.onLineCompleted && l.onLineCompleted({ line });
+window.__localReady = () => release();
+window.__localHeard = [];
+let next = '';
+window.__whisperFake = {
+  load: async (onProgress) => { onProgress(21); await ready },
+  transcribe: async (audio, language) => { window.__localHeard.push(language); const t = next; next = ''; return t },
+};
+window.__localMic = { open: async () => {} };
+window.__localSay = (text) => {
+  if (!window.__feedLocal) return false;
+  next = text;
+  const chunk = (v) => new Float32Array(1600).fill(v);
+  for (let i = 0; i < 5; i++) window.__feedLocal(chunk(0.002));
+  for (let i = 0; i < 8; i++) window.__feedLocal(chunk(0.1));
+  for (let i = 0; i < 9; i++) window.__feedLocal(chunk(0.002));
   return true;
 };
-class SttWorkerHost {
-  constructor(base) { window.__moonBase = base }
-  async loadTranscriber(c) { window.__moonModel = c.source.files['encoder.ort'] || c.source.files['encoder_model.ort']; this.onProgress && this.onProgress(c.transcriberId, 21e6); await ready }
-  async createStream() { window.__moonStreams++ }
-  setListener(id, l) { window.__moonListener = l }
-  async start() {}
-  addAudio() {}
-  async stop() {}
-  async closeStream() {}
-}
-window.__moonshineLib = { SttWorkerHost };
-window.__moonshineMic = { open: async () => {} };
 `
 
 export async function signIn(page: Page, email = 'parent@example.com') {

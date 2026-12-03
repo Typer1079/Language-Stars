@@ -2,6 +2,27 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.17.0 — 2026-12-03
+On-device listening with Whisper. No database update.
+- **Whisper base** (`onnx-community/whisper-base`, MIT; encoder and merged decoder 8-bit) run by
+  Transformers.js 4.3.2 (Apache 2.0) in a module worker (`src/lib/whisperWorker.ts`), CPU/WebAssembly
+  with up to 4 threads when cross-origin isolated. One model for all five languages; downloaded once
+  from Hugging Face into the browser cache (`transformers-cache`). The ONNX Runtime WebAssembly build
+  (`ort-wasm-simd-threaded`, the plain CPU one, about 14 MB) is served from `ort/<version>/` and saved by
+  the service worker on first use. Page CSP `connect-src` adds Hugging Face; Moonshine removed.
+- **`LocalRecognition`** (`src/lib/localListening.ts`) mimics SpeechRecognition. `SpeechFinder` finds
+  phrases in the microphone sound (level above an adaptive noise floor, 0.3 s pre-roll, ends after a
+  0.75 s pause, 9 s cap); each phrase is transcribed and passed on as a final result. `stop()` (Hold to
+  talk let go) finishes the phrase in progress, or uses the whole session if something was said, and
+  ends only after the transcription. Captions Whisper invents in silence ("[Music]", "Thank you.")
+  are dropped. Logs `LISTEN_LOCAL` (download/open, ready, "wrote down in N ms").
+- **Fallback**: no Worker/WebAssembly/AudioContext, or the model fails to load → the browser's
+  listening for the rest of the visit; the model loads before the microphone opens, so a failure
+  never touches it. Account → Iris's voice → "For languages, Iris listens: With the browser"
+  (`localStorage['ls-listen-builtin']`).
+- Tests: `localListening.test.ts` (speech finding, Hold to talk, captions, fallback); browser tests
+  use a stand-in Whisper (`FAKE_WHISPER`) and default to the browser's listening otherwise.
+
 ## 1.16.2 — 2026-12-03
 No database update.
 - **On-device listening off** (`WEB_LIBRARY_READY = false` in `moonshine.ts`). The published

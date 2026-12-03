@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { FAKE_MOONSHINE, FAKE_SPEECH, learner, mockSupabase, signIn } from './mockSupabase'
+import { FAKE_SPEECH, FAKE_WHISPER, learner, mockSupabase, signIn } from './mockSupabase'
 import { readFileSync } from 'node:fs'
 
 const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string }
@@ -305,7 +305,7 @@ test('finishing a round shows a full-screen celebration with the level and the s
 })
 
 test('a language listens on the device: pick Tagalog, the model gets ready, say a word, earn a star, and its level is saved', async ({ page }) => {
-  await page.addInitScript(FAKE_MOONSHINE)
+  await page.addInitScript(FAKE_WHISPER)
   const state = await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Olivia', lifetime_stars: 20 })] })
   await signIn(page)
   const card = page.getByRole('group', { name: 'What Olivia practices today' })
@@ -317,29 +317,29 @@ test('a language listens on the device: pick Tagalog, the model gets ready, say 
   // First time: the word stays covered while Iris's listening downloads.
   const loading = page.getByTestId('listener-loading')
   await expect(loading).toContainText('Getting Iris ready to hear Tagalog')
-  await expect(loading).toContainText(/First time only: about 50 MB \(21 MB so far\)/)
+  await expect(loading).toContainText(/First time only: about 80 MB \(21 MB so far\)/)
   await expect(page.getByTestId('mic-getting-ready')).toBeVisible()
-  expect(await page.evaluate(() => (window as unknown as { __moonModel: string }).__moonModel)).toContain('tiny-streaming-tl')
-  await page.evaluate(() => (window as unknown as { __moonReady: () => void }).__moonReady())
+  await page.evaluate(() => (window as unknown as { __localReady: () => void }).__localReady())
   await expect(loading).toHaveCount(0)
   await expect(page.getByText('Say this English word in Tagalog')).toBeVisible()
   await page.getByRole('button', { name: '👀 Reveal the Tagalog' }).click()
   const answer = await page.getByTestId('answer-word').innerText()
   expect(answer).not.toBe('')
   await expect.poll(async () => {
-    await page.evaluate((w) => (window as unknown as { __moonSay: (t: string) => boolean }).__moonSay(w), answer)
+    await page.evaluate((w) => (window as unknown as { __localSay: (t: string) => boolean }).__localSay(w), answer)
     return state.learners[0].lifetime_stars
   }, { timeout: 15000, intervals: [700] }).toBeGreaterThan(20)
   await expect.poll(() => state.extraLevels.l1?.tagalog?.level).toBe(1)
+  expect(await page.evaluate(() => (window as unknown as { __localHeard: string[] }).__localHeard)).toContain('tagalog')
   // The browser's own recognizer was never needed for Tagalog.
   expect(await page.evaluate(() => (window as unknown as { __rec: { lang: string } | null }).__rec?.lang ?? null)).not.toBe('fil-PH')
 })
 
 test('if on-device listening can’t load, the language uses the browser’s listening instead', async ({ page }) => {
-  await page.addInitScript(FAKE_MOONSHINE)
+  await page.addInitScript(FAKE_WHISPER)
   await page.addInitScript(() => {
-    const w = window as unknown as { __moonshineLib: { SttWorkerHost: { prototype: { loadTranscriber: () => Promise<void> } } } }
-    w.__moonshineLib.SttWorkerHost.prototype.loadTranscriber = async () => { throw new Error('no WebAssembly here') }
+    const w = window as unknown as { __whisperFake: { load: () => Promise<void> } }
+    w.__whisperFake.load = async () => { throw new Error('no WebAssembly here') }
   })
   const state = await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Olivia', mode: 'tagalog', lifetime_stars: 20 })] })
   await signIn(page)

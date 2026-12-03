@@ -35,7 +35,7 @@ interface RecognitionLike {
   start(track?: MediaStreamTrack): void
   stop(): void
   abort(): void
-  /** On-device listening only: still downloading or opening its model (src/lib/moonshine.ts). */
+  /** On-device listening only: still downloading or opening its model (src/lib/localListening.ts). */
   loading?: boolean
 }
 

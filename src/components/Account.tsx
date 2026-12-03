@@ -48,6 +48,12 @@ export default function Account(p: Props) {
   const [audit, setAudit] = useState<AuditEntry[] | null>(null)
   const [auditErr, setAuditErr] = useState('')
   const [voice, setVoice] = useState<LanguageVoice>(languageVoice)
+  // Languages: listen on this device (Whisper) or with the browser's own speech recognition.
+  const [builtin, setBuiltin] = useState(() => { try { return localStorage.getItem('ls-listen-builtin') === '1' } catch { return false } })
+  const chooseListening = (b: boolean) => {
+    setBuiltin(b)
+    try { if (b) localStorage.setItem('ls-listen-builtin', '1'); else localStorage.removeItem('ls-listen-builtin') } catch { /* storage blocked */ }
+  }
   const [message, setMessage] = useState('')
   const [deleteId, setDeleteId] = useState('')
   const [confirmName, setConfirmName] = useState('')
@@ -121,6 +127,18 @@ export default function Account(p: Props) {
       <section className="card space-y-2">
         <h2 className="font-semibold">💬 Iris’s voice</h2>
         <p className="text-sm text-slate-600">On this device Iris uses: <b>{irisVoiceName()}</b></p>
+        <fieldset className="space-y-1" data-testid="language-listening">
+          <legend className="text-sm font-semibold">For languages, Iris listens</legend>
+          {([
+            [false, 'On this device', 'Whisper, a free speech model, downloaded once (about 80 MB) and kept on this device. Works the same in every browser, including the iPhone Home Screen app. Your voice never leaves the device.'],
+            [true, 'With the browser', 'The browser’s own speech recognition, as before. No download, but some browsers can’t listen in every language (Safari can’t do Tagalog).'],
+          ] as [boolean, string, string][]).map(([b, label, hint]) => (
+            <label key={label} className="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 p-2 text-sm has-[:checked]:border-indigo-400 has-[:checked]:bg-indigo-50">
+              <input type="radio" name="language-listening" className="mt-1" checked={builtin === b} onChange={() => chooseListening(b)} />
+              <span><b>{label}</b><span className="block text-xs text-slate-500">{hint}</span></span>
+            </label>
+          ))}
+        </fieldset>
         <fieldset className="space-y-1" data-testid="language-voice">
           <legend className="text-sm font-semibold">Words in a language are said by</legend>
           {([

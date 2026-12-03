@@ -42,7 +42,7 @@ registerSW({
 
 // On-device listening needs the page to come through the service worker (it adds the isolation
 // headers). On the very first visit the page loaded before the worker existed: reload once when it
-// takes over (src/sw.ts, src/lib/moonshine.ts).
+// takes over (src/sw.ts, src/lib/localListening.ts).
 if ('serviceWorker' in navigator && !window.crossOriginIsolated) {
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     try {

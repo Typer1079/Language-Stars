@@ -97,7 +97,7 @@ export const KNOWN_FIXES: KnownFix[] = [
   {
     id: 'moonshine-invalid-argument', version: '1.16.2',
     title: 'On-device listening couldn’t open the language models ("Invalid argument") and is off until Moonshine’s web library catches up',
-    match: (p) => /LISTEN_LOCAL — (?:failed|loading)/.test(p.log ?? ''),
+    match: (p) => /LISTEN_LOCAL — (?:failed, using the browser's listening: Error: Invalid argument|loading (?:tl|es|ja|zh|ko)\b)/.test(p.log ?? ''),
   },
   {
     id: 'languages-removed', version: '1.16.0',

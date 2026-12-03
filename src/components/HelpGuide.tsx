@@ -99,7 +99,7 @@ export function HelpGuide({ onClose, start = 'rules', highlight }: { onClose: ()
             <Section title="💬 Feedback">
               <li>Tap <b>💬 Feedback</b> (on the learner list, at the top of Help, or in the ⋯ menu while practicing). Type your message, or tap <b>🎤 Speak</b> and say it.</li>
               <li>Tick “You can email me back” if you’d like an answer by email.</li>
-              <li>Iris listens with the browser’s own speech recognition. On iPhone and iPad it works best in Safari itself (not the Home Screen app), and Hold to talk helps a lot in noisy rooms. If a browser can’t listen in a language (Safari can’t do Tagalog), Iris listens in English and checks how it sounds.</li>
+              <li>For languages, Iris listens on the device with Whisper, a free speech model. The first time, she downloads it once (about 80 MB, for every language), and your voice never leaves the device. She waits for you to finish, then checks what you said, usually within a second or two. Account → Iris’s voice can switch back to the browser’s own listening.</li>
             </Section>
             <Section title="🧠 Meaning questions (Reading)">
               <li>From Level 31, after every other phrase or sentence, Iris asks what it means (3 choices).</li>
