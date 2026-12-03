@@ -465,7 +465,7 @@ test('Iris says language words in her own voice, slower, at full volume; Account
   expect(await page.evaluate(() => localStorage.getItem('language-stars.language-voice'))).toBe('native')
 })
 
-test('Ask Iris: the answer and how to say it show big, the sentence sits under the card, and Hold to talk is on for that word only', async ({ page }) => {
+test('Ask Iris: the answer and how to say it show big, the sentence sits under the card, the word card is centred', async ({ page }) => {
   await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', mode: 'spanish', spanish_level: 11 })] })
   await page.setViewportSize({ width: 700, height: 900 })
   await signIn(page)
@@ -475,12 +475,9 @@ test('Ask Iris: the answer and how to say it show big, the sentence sits under t
   await page.getByRole('button', { name: /Ask Iris/ }).click()
   await expect(page.getByTestId('answer-word')).toBeVisible()
   await expect(page.getByTestId('answer-sound')).toBeVisible()
-  const hold = page.getByTestId('hold-to-talk')
-  await expect(hold).toBeVisible()
-  // The instructions are in the microphone box, with the button.
+  // Asking Iris doesn't switch to Hold to talk.
+  await expect(page.getByTestId('hold-to-talk')).toHaveCount(0)
   const panel = page.getByTestId('mic-panel')
-  await expect(panel.getByTestId('hold-to-talk')).toBeVisible()
-  await expect(panel.getByRole('status')).toContainText(/Hold 🎤 and say|Iris/)
   // The sentence is under the word card, not inside it, and smaller than the word.
   const phrase = page.getByTestId('phrase')
   if (await phrase.count()) {
@@ -492,9 +489,49 @@ test('Ask Iris: the answer and how to say it show big, the sentence sits under t
   const cardBox = (await page.getByText('Say this English word in Spanish').locator('xpath=..').boundingBox())!
   const panelBox = (await panel.boundingBox())!
   expect(Math.abs(cardBox.x + cardBox.width / 2 - (panelBox.x + panelBox.width / 2))).toBeLessThan(3)
-  // Next word: back to open listening (Hold to talk wasn't switched on in the menu).
+})
+
+test('three missed tries switch to Hold to talk for that word; Back to listening and the next word switch back', async ({ page }) => {
+  await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', mode: 'spanish', spanish_level: 1 })] })
+  await signIn(page)
+  await page.getByRole('button', { name: 'Play as Ethan' }).click()
+  await expect(page.getByText('Say this English word in Spanish')).toBeVisible()
+  const hold = page.getByTestId('hold-to-talk')
+  const say = (t: string) => page.evaluate((w) => (window as unknown as { __say: (t: string) => boolean }).__say(w), t)
+  await expect(hold).toHaveCount(0)
+  await expect.poll(async () => { await say('banana'); return hold.count() }, { timeout: 10000, intervals: [700] }).toBe(1)
+  const panel = page.getByTestId('mic-panel')
+  await expect(panel.getByRole('status')).toContainText('Hold 🎤 and say')
+  // Back to listening: no holding needed.
+  await panel.getByTestId('back-to-listening').click()
+  await expect(hold).toHaveCount(0)
+  // Three more misses: Hold to talk again; the next word starts with normal listening.
+  await expect.poll(async () => { await say('banana'); return hold.count() }, { timeout: 10000, intervals: [700] }).toBe(1)
   await page.getByRole('button', { name: /Next/ }).click()
   await expect(hold).toHaveCount(0)
+})
+
+test('Hold to talk with on-device listening: what was said is written down after letting go, and counts', async ({ page }) => {
+  await page.addInitScript(FAKE_WHISPER)
+  const state = await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Olivia', mode: 'tagalog', lifetime_stars: 20 })] })
+  await signIn(page)
+  await page.getByRole('button', { name: 'Play as Olivia' }).click()
+  await page.evaluate(() => { const w = window as unknown as { __localReady: () => void; __whisperDelay: number }; w.__localReady(); w.__whisperDelay = 1500 })
+  await expect(page.getByText('Say this English word in Tagalog')).toBeVisible()
+  const localSay = (t: string, pause = true) => page.evaluate(([w, p]) => (window as unknown as { __localSay: (t: string, p: boolean) => boolean }).__localSay(w as string, p as boolean), [t, pause] as const)
+  const hold = page.getByTestId('hold-to-talk')
+  // Three wrong tries: Hold to talk.
+  await expect.poll(async () => { await localSay('saging'); return hold.count() }, { timeout: 20000, intervals: [2200] }).toBe(1)
+  await page.getByRole('button', { name: '👀 Reveal the Tagalog' }).click()
+  const answer = await page.getByTestId('answer-word').innerText()
+  await page.waitForTimeout(500)
+  await hold.hover()
+  await page.mouse.down()
+  await expect(hold).toContainText('Listening… let go when done')
+  await expect.poll(() => localSay(answer, false)).toBe(true)
+  await page.mouse.up()
+  // Whisper needs 1.5 s after letting go: the answer still counts.
+  await expect.poll(() => state.learners[0].lifetime_stars, { timeout: 8000 }).toBeGreaterThan(20)
 })
 
 test('asking Iris again and again gives more pronunciation help', async ({ page }) => {

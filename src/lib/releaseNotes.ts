@@ -12,6 +12,16 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.17.1',
+    date: '2026-12-03',
+    title: 'Hold to talk counts again, and only when needed',
+    items: [
+      '🛠️ With Hold to talk, what you said is now checked after you let go. Iris needs about a second and a half to write it down on the device, and the app used to stop waiting too soon, so no answer counted.',
+      '🎧 Iris listens normally by default. After three tries that don’t match, she switches to Hold to talk for that word; the next word starts with normal listening again.',
+      '↩️ “Back to listening” under the Hold to talk button switches back any time.',
+    ],
+  },
+  {
     version: '1.17.0',
     date: '2026-12-03',
     title: 'Iris listens on your device with Whisper',

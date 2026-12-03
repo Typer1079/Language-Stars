@@ -308,18 +308,21 @@ window.__localHeard = [];
 let next = '';
 window.__whisperFake = {
   load: async (onProgress) => { onProgress(21); await ready },
-  transcribe: async (audio, language) => { window.__localHeard.push(language); const t = next; next = ''; return t },
+  transcribe: async (audio, language) => { window.__localHeard.push(language); const t = next; next = ''; await new Promise((r) => setTimeout(r, window.__whisperDelay)); return t },
 };
 window.__localMic = { open: async () => {} };
-window.__localSay = (text) => {
+window.__localSay = (text, pause = true) => {
   if (!window.__feedLocal) return false;
   next = text;
   const chunk = (v) => new Float32Array(1600).fill(v);
   for (let i = 0; i < 5; i++) window.__feedLocal(chunk(0.002));
   for (let i = 0; i < 8; i++) window.__feedLocal(chunk(0.1));
-  for (let i = 0; i < 9; i++) window.__feedLocal(chunk(0.002));
+  // Without the pause the phrase is still going (Hold to talk: written down when let go).
+  if (pause) for (let i = 0; i < 9; i++) window.__feedLocal(chunk(0.002));
   return true;
 };
+// Whisper takes a moment to write things down, like on a phone.
+window.__whisperDelay = 0;
 `
 
 export async function signIn(page: Page, email = 'parent@example.com') {

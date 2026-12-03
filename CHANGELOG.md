@@ -2,6 +2,17 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.17.1 — 2026-12-03
+No database update.
+- **Hold to talk with on-device listening**: letting go stopped listening after 1.2 s, before Whisper
+  (about 1.4 s on iPhone) had written the words down, so every held answer was dropped. Now
+  `holdEnd()` stops the local recognizer at once and keeps the turn open (`holdFlush`) until it ends,
+  which is after its last result.
+- **Hold to talk only when needed**: Ask Iris no longer turns it on. Three heard-but-wrong tries on a
+  word turn it on for that word (`misses`, logged `HOLD_TO_TALK on after 3 tries`); the next word or
+  "Back to listening" (new button under the Hold button) turns it off. The menu setting is stored
+  under a new key (`hold-to-talk-v2`) so everyone starts with normal listening.
+
 ## 1.17.0 — 2026-12-03
 On-device listening with Whisper. No database update.
 - **Whisper base** (`onnx-community/whisper-base`, MIT; encoder and merged decoder 8-bit) run by

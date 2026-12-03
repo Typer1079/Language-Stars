@@ -143,8 +143,12 @@ export class PracticeEngine {
   private silentTimer: ReturnType<typeof setTimeout> | undefined
   private silentRuns = 0
   private holdMode = false
-  /** Hold to talk was turned on by Ask Iris, for this word only. */
+  /** Hold to talk was turned on after missed tries, for this word only. */
   private askHold = false
+  /** Hold to talk let go with on-device listening: waiting for it to write down what was said. */
+  private holdFlush = false
+  /** Tries on this word that were heard but didn't match. */
+  private misses = 0
   private holding = false
   private releaseTimer: ReturnType<typeof setTimeout> | undefined
   /** Everything heard for this item so far, across microphone sessions (iPhone restarts the mic after each pause). */
@@ -207,6 +211,8 @@ export class PracticeEngine {
     this.typingMode = false
     this.asks = 0
     this.englishTries = 0
+    this.misses = 0
+    this.holdFlush = false
     if (this.askHold) {
       this.askHold = false
       this.holdMode = false
@@ -422,6 +428,7 @@ export class PracticeEngine {
   /** Turn "hold to talk" on or off (noisy rooms: only listen while the button is held). */
   setHoldToTalk(on: boolean) {
     this.askHold = false
+    this.misses = 0
     if (this.holdMode === on) return
     this.holdMode = on
     this.holding = false
@@ -447,6 +454,14 @@ export class PracticeEngine {
     if (!this.holdMode || !this.holding) return
     this.holding = false
     clearTimeout(this.releaseTimer)
+    const r = this.recognition
+    if (isLocal(r) && this.recActive) {
+      // On-device listening writes down what was said after it stops (about a second and a half),
+      // so keep the turn open until it has: the recognizer ends once it's done (see onend).
+      this.holdFlush = true
+      try { r.stop() } catch { /* not running */ }
+      return
+    }
     this.releaseTimer = setTimeout(() => {
       if (this.holding || this.solved) return
       this.stopListening(true, true)
@@ -478,15 +493,6 @@ export class PracticeEngine {
     this.gen = gen
     this.coachingActive = true
     this.usedCoach = true
-    // After Ask Iris, the learner answers with Hold to talk (for this word): Iris has just spoken,
-    // and holding the button means only the learner's answer is heard. Not in Spelling Bee.
-    if (!this.holdMode && this.mode !== 'spelling') {
-      this.holdMode = true
-      this.askHold = true
-      this.holding = false
-      this.hooks.log('HOLD_TO_TALK', 'on after Ask Iris')
-      this.hooks.holdChanged?.(true)
-    }
     const callout = this.callout()
     const item = this.item
 
@@ -924,6 +930,21 @@ export class PracticeEngine {
           }
         }
         const prompt = this.lang && this.item.spanish ? `Say "${this.item.spanish.en}" in ${this.lang.name}!` : `Say "${this.item.target}"!`
+        // Three tries heard but not matching: Hold to talk for the rest of this word (only the
+        // learner's own words, from press to let go). "Back to listening" or the next word ends it.
+        this.misses += 1
+        if (this.misses >= 3 && !this.holdMode) {
+          this.holdMode = true
+          this.askHold = true
+          this.holding = false
+          this.hooks.log('HOLD_TO_TALK', `on after ${this.misses} tries`)
+          this.hooks.holdChanged?.(true)
+          this.stopListening(true, true)
+          this.listenWindow(this.listenMs)
+          this.hooks.feedback(this.lang && this.item.spanish ? `Hold 🎤 and say "${this.item.spanish.en}" in ${this.lang.name}` : `Hold 🎤 and say "${this.item.target}"`,
+            `Heard “${top}”. Let’s try Hold to talk: press, say it, let go.`, 'neutral')
+          return
+        }
         const now = Date.now()
         const noisy = words(top) > words(this.item.target) + 4
         if (noisy) this.noisyMisses = [...this.noisyMisses.filter((t) => now - t < 15000), now]
@@ -995,6 +1016,14 @@ export class PracticeEngine {
       this.micOn = false
       clearTimeout(this.startWatchdog)
       clearTimeout(this.micTimer)
+      if (this.holdFlush) {
+        // Hold to talk let go, and on-device listening has written down what was said.
+        this.holdFlush = false
+        if (this.holding || this.solved) return
+        this.stopListening(true)
+        if (!this.paused) this.listenWindow(this.listenMs)
+        return
+      }
       // The browser ends sessions on its own (silence, time limits); keep listening while it's our turn.
       if (this.listening && !this.coachSpeaking && !this.solved && !this.paused) {
         this.micTimer = setTimeout(() => this.startRecognition(), 150)

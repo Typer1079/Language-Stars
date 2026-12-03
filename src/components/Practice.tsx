@@ -200,17 +200,18 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
   const advanceTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const engineRef = useRef<PracticeEngine | null>(null)
   // Noisy rooms: only listen while the 🎤 button (or Enter) is held. Remembered on this device.
-  const [holdToTalk, setHoldToTalk] = useState(() => local.get('hold-to-talk') === '1')
+  // Saved under a new name in 1.17.1, so everyone starts with normal listening again.
+  const [holdToTalk, setHoldToTalk] = useState(() => local.get('hold-to-talk-v2') === '1')
   const [holding, setHolding] = useState(false)
   const [noisyOffer, setNoisyOffer] = useState(false)
   // English listening for Tagalog / Farsi: after a few close tries, the learner can say "I said it".
   const [selfCheck, setSelfCheck] = useState(false)
-  // Ask Iris turns Hold to talk on for the rest of that word (the engine says when).
+  // After a few missed tries Hold to talk turns on for the rest of that word (the engine says when).
   const [askHold, setAskHold] = useState(false)
   const holdOn = holdToTalk || askHold
   const holdRef = useRef(holdOn)
   useEffect(() => { holdRef.current = holdOn }, [holdOn])
-  const chooseHold = (on: boolean) => { setHoldToTalk(on); local.set('hold-to-talk', on ? '1' : '0'); setNoisyOffer(false); engineRef.current?.setHoldToTalk(on) }
+  const chooseHold = (on: boolean) => { setHoldToTalk(on); setAskHold(false); local.set('hold-to-talk-v2', on ? '1' : '0'); setNoisyOffer(false); engineRef.current?.setHoldToTalk(on) }
   const holdStart = () => { setHolding(true); engineRef.current?.holdStart() }
   const holdEnd = () => { setHolding(false); engineRef.current?.holdEnd() }
   // Once the microphone works: if the browser will ask again next visit, show how to always allow it.
@@ -611,7 +612,7 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
       },
       micTrouble: (kind) => setMicHelp((cur) => cur ?? kind),
       log,
-    }, { holdToTalk: local.get('hold-to-talk') === '1' })
+    }, { holdToTalk: local.get('hold-to-talk-v2') === '1' })
     engineRef.current = engine
     // Starts the speech engine (an external system) and the first round for this learner.
     // eslint-disable-next-line react/set-state-in-effect
@@ -975,7 +976,14 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
                 <span>{holding ? 'Listening… let go when done' : '🎤 Hold to talk'}</span>
                 <span className="hidden rounded-full bg-black/15 px-2 py-0.5 font-sans text-xs [@media(pointer:fine)]:inline">hold {isMac ? 'Return' : 'Enter'}</span>
               </button>
-            ) : (
+            ) : null}
+            {holdOn && !holding && (
+              <button type="button" data-testid="back-to-listening" onClick={() => chooseHold(false)}
+                className="mt-2 w-full rounded-xl border border-emerald-300 bg-white/70 px-4 py-2 text-sm font-bold text-emerald-800 transition hover:bg-emerald-50 active:scale-95">
+                🎧 Back to listening (no holding)
+              </button>
+            )}
+            {holdOn ? null : (
             <button type="button" onClick={async () => { if (micHelp === null && (await micBlocked())) setMicHelp('blocked'); else engineRef.current?.listenNow() }}
               className={`flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 px-6 py-4 font-kids text-lg font-bold text-white shadow-lg transition hover:from-emerald-600 hover:to-teal-700 active:scale-95 ${mic.state === 'listening' ? 'animate-pulse-ring' : ''}`}>
               <span className={`h-3 w-3 rounded-full ${mic.state === 'listening' ? 'animate-ping bg-emerald-200' : mic.state === 'warming' ? 'bg-amber-200' : 'bg-white/90'}`} />
