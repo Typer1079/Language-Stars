@@ -9,9 +9,12 @@ on:
 permissions:
   contents: read
 
+# One queue per branch or pull request. A newer run may replace an older one for the same pull
+# request, but a deploy from main is never cancelled (Dependabot's pull-request runs used to cancel
+# it: 1.16.1 to 1.17.0 never went live).
 concurrency:
-  group: pages
-  cancel-in-progress: true
+  group: pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   build:
