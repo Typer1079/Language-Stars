@@ -1,8 +1,53 @@
 import { answerScore, editDistance, isSpanishMatch, spanishKey } from './match'
+import { toSimplified } from './languages/hanzi'
 import type { PracticeItem } from './progress'
 import type { LanguageInfo } from './subjects'
 
-const answers = (it: PracticeItem) => [it.target, ...(it.spanish?.variants ?? [])]
+/** Plain English words: lowercase letters only, without Tagalog's polite "po" / "opo". */
+const plainEnglish = (s: string) => s.toLowerCase().replace(/[’']/g, "'").replace(/[^a-z' ]/g, ' ').replace(/\b(?:po|opo)\b/g, ' ').replace(/\s+/g, ' ').trim()
+
+/**
+ * Saying the English prompt isn't an answer. "sorry" (pasensya na) and "hello" (kumusta) are listed
+ * because people really mix English into Tagalog, but a learner who just repeats the English word
+ * shouldn't get the star. Unless the word sounds the same in both languages (taksi, kompyuter).
+ */
+export function isEnglishPrompt(variant: string, it: PracticeItem): boolean {
+  const en = it.spanish?.en
+  if (!en || !it.spanish || !/[a-z]/i.test(variant)) return false
+  const p = plainEnglish(en)
+  if (![p, p.replace(/^(?:i'm|i am|the|a|an|to) /, '')].includes(plainEnglish(variant))) return false
+  return !englishSoundScore(en, it.spanish.es)
+}
+
+/** The item's answers: its word and the other accepted ways to say it (not the English prompt). */
+const variantsOf = (it: PracticeItem) => (it.spanish?.variants ?? []).filter((v) => !isEnglishPrompt(v, it))
+const answers = (it: PracticeItem) => [it.target, ...variantsOf(it)]
+
+/** The item's answers, without repeats (for checking a recording against them). */
+export const answersFor = (it: PracticeItem) => [...new Set(answers(it).map((a) => a.trim()).filter(Boolean))]
+
+/** How different two answers look (smaller = more alike), to pick the words most easily mixed up. */
+export function closeness(a: string, b: string): number {
+  const k = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[\p{P}\p{S}\s]/gu, '')
+  return editDistance(k(a), k(b))
+}
+
+/**
+ * When a recording counts as the answer (scores from whisperWorker.ts, average log-probability per
+ * word piece; closer to 0 fits better). The answer must fit nearly as well as Whisper's own spelling
+ * of what it heard (within `free`), better than any of the level's other words (by `rival`), and
+ * reasonably on its own (above `floor`). Set from 25 recorded Tagalog words: right answers were
+ * within 2.0 of Whisper's spelling in 23 of 25; a word that wasn't said was always 3.2 or more below.
+ */
+export const VERIFY = { free: 2.0, rival: 0.5, floor: -3.5 }
+
+/**
+ * Whether a recording counts as the answer, from how well each fits it: the best of the answer's
+ * ways to say it, the best of the level's other words (-Infinity if none), and Whisper's own spelling.
+ */
+export function fitsAnswer(answer: number, rival: number, heard: number): boolean {
+  return answer >= heard - VERIFY.free && answer >= rival + VERIFY.rival && answer >= VERIFY.floor
+}
 
 /**
  * How well `heard` fits this item (0 = not at all). `englishLetters`: the browser can't listen in this
@@ -112,9 +157,11 @@ function sameConsonants(heard: string, answer: string): boolean {
 }
 
 function baseScore(heard: string, it: PracticeItem, lang: LanguageInfo): number {
+  // Whisper often writes Mandarin in Traditional characters; the course is in Simplified.
+  if (lang.name === 'Mandarin') heard = toSimplified(heard)
   if (lang.name === 'Spanish') {
     // Spanish keeps its accent-forgiving sound-alike check (built for English speakers).
-    return isSpanishMatch(heard, it.target, it.spanish?.variants) ? Math.max(answerScore(heard, answers(it), 'latin'), 0.25) : 0
+    return isSpanishMatch(heard, it.target, variantsOf(it)) ? Math.max(answerScore(heard, answers(it), 'latin'), 0.25) : 0
   }
   const s = answerScore(heard, answers(it), lang.script)
   if (s || lang.script === 'latin' || !/[a-z]/i.test(heard) || !it.spanish) return s

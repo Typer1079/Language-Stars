@@ -23,6 +23,8 @@ export const DOWNLOAD_MB = 80
 type Fake = {
   load(onProgress: (mb: number) => void): Promise<void>
   transcribe(audio: Float32Array, language: string): Promise<string>
+  /** How well each text fits the last recording (tests; leave out for "can't score"). */
+  score?(texts: string[], language: string): Promise<number[]>
 }
 type G = { __whisperFake?: Fake; __localMic?: { open(): Promise<void> }; crossOriginIsolated?: boolean }
 const g = () => globalThis as unknown as G
@@ -55,10 +57,12 @@ export function modelSaved(): boolean {
 let worker: Worker | null = null
 let ready: Promise<void> | null = null
 let nextId = 0
-const waiting = new Map<number, { ok: (t: string) => void; fail: (e: Error) => void }>()
+const waiting = new Map<number, { ok: (t: { text: string; scorable: boolean }) => void; fail: (e: Error) => void }>()
+const scoring = new Map<number, { ok: (s: number[]) => void; fail: (e: Error) => void }>()
 const progress = new Set<(mb: number) => void>()
-/** How long the last few transcriptions took, for the problem log. */
+/** How long the last transcription and the last scoring took, for the problem log. */
 export let lastMs = 0
+export let lastScoreMs = 0
 
 /** Downloads (first time) or opens the model. */
 export function loadModel(onProgress?: (mb: number) => void): Promise<void> {
@@ -79,13 +83,19 @@ export function loadModel(onProgress?: (mb: number) => void): Promise<void> {
         resolve()
       } else if (m.type === 'result') {
         lastMs = m.ms
-        waiting.get(m.id)?.ok(m.text)
+        waiting.get(m.id)?.ok({ text: m.text, scorable: m.scorable })
         waiting.delete(m.id)
+      } else if (m.type === 'scores') {
+        lastScoreMs = m.ms
+        scoring.get(m.id)?.ok(m.scores)
+        scoring.delete(m.id)
       } else if (m.type === 'error') {
         if (m.id === undefined) reject(new Error(m.message))
         else {
           waiting.get(m.id)?.fail(new Error(m.message))
           waiting.delete(m.id)
+          scoring.get(m.id)?.fail(new Error(m.message))
+          scoring.delete(m.id)
         }
       }
     }
@@ -102,15 +112,31 @@ export function loadModel(onProgress?: (mb: number) => void): Promise<void> {
   return ready
 }
 
-function transcribe(audio: Float32Array, language: string): Promise<string> {
-  const fake = g().__whisperFake
-  if (fake) return fake.transcribe(audio, language)
-  if (!worker) return Promise.reject(new Error('not loaded'))
+/** Writes a phrase down. Its id is kept by the worker for a little while, for scoring answers. */
+function transcribe(audio: Float32Array, language: string): Promise<{ text: string; id: number; scorable: boolean }> {
   const id = ++nextId
-  return new Promise<string>((ok, fail) => {
+  const fake = g().__whisperFake
+  if (fake) return fake.transcribe(audio, language).then((text) => ({ text, id, scorable: Boolean(fake.score) }))
+  if (!worker) return Promise.reject(new Error('not loaded'))
+  return new Promise<{ text: string; scorable: boolean }>((ok, fail) => {
     waiting.set(id, { ok, fail })
     worker!.postMessage({ type: 'transcribe', id, audio, language } satisfies WhisperRequest, [audio.buffer])
-  })
+  }).then((r) => ({ ...r, id }))
+}
+
+/**
+ * How well each text fits a phrase that was written down (closer to 0 is better; see
+ * whisperWorker.ts). Null when it can't be scored any more (or at all).
+ */
+export function scorePhrase(phrase: number, language: string, texts: string[]): Promise<number[] | null> {
+  const fake = g().__whisperFake
+  if (fake) return fake.score ? fake.score(texts, language) : Promise.resolve(null)
+  if (!worker) return Promise.resolve(null)
+  const id = ++nextId
+  return new Promise<number[]>((ok, fail) => {
+    scoring.set(id, { ok, fail })
+    worker!.postMessage({ type: 'score', id, phrase, language, texts } satisfies WhisperRequest)
+  }).catch(() => null)
 }
 
 /** For tests. */
@@ -120,6 +146,7 @@ export function resetLocal() {
   worker?.terminate()
   worker = null
   waiting.clear()
+  scoring.clear()
   progress.clear()
   capture.release()
 }
@@ -308,6 +335,19 @@ export class SpeechFinder {
     else if (this.quiet >= this.opts.pauseMs) this.talking = false // just a click or bump
   }
 
+  /** Forget everything heard so far (Iris started talking: none of it is the learner). */
+  reset() {
+    this.talking = false
+    this.pre = []
+    this.seg = []
+    this.len = 0
+    this.voiced = 0
+    this.quiet = 0
+    this.all = []
+    this.allLen = 0
+    this.loudest = 0
+  }
+
   private finish() {
     this.talking = false
     const audio = join(this.seg)
@@ -370,7 +410,12 @@ export class LocalRecognition implements RecognitionLike {
   loading = false
   /** What went wrong, for the problem log. */
   lastError = ''
+  /** A phrase was heard and Whisper is writing it down (true), or finished with nothing to show (false). */
+  onchecking: ((on: boolean) => void) | null = null
   readonly language: string
+  /** Iris is talking (or just finished): the microphone's sound is ignored. */
+  private muted = false
+  private mutedUntil = 0
 
   private session = 0
   private active = false
@@ -381,6 +426,21 @@ export class LocalRecognition implements RecognitionLike {
 
   constructor(language: string) {
     this.language = language
+  }
+
+  /**
+   * While Iris talks, ignore the microphone (on a computer her voice comes out of the speakers and
+   * would be heard as the learner's), and anything that was being heard is dropped. After she stops,
+   * a short tail is ignored too.
+   */
+  mute(on: boolean, tailMs = 500) {
+    if (on) {
+      this.muted = true
+      this.finder?.reset()
+    } else if (this.muted) {
+      this.muted = false
+      this.mutedUntil = Date.now() + tailMs
+    }
   }
 
   start(): void {
@@ -433,7 +493,11 @@ export class LocalRecognition implements RecognitionLike {
         (audio) => this.write(audio, s),
       )
       const finder = this.finder
-      capture.sink = (pcm) => { if (s === this.session && !this.ending) finder.push(pcm) }
+      capture.sink = (pcm) => {
+        if (s !== this.session || this.ending) return
+        if (this.muted || Date.now() < this.mutedUntil) return
+        finder.push(pcm)
+      }
       this.onstart?.()
       this.onaudiostart?.()
     } catch (err) {
@@ -445,16 +509,26 @@ export class LocalRecognition implements RecognitionLike {
 
   /** Whisper writes down one phrase; it's passed on as a final result. */
   private write(audio: Float32Array, s: number) {
+    if (this.muted) return
     this.pending += 1
-    transcribe(audio, this.language).then((raw) => {
-      if (s !== this.session) return
+    this.onchecking?.(true)
+    transcribe(audio, this.language).then(({ text: raw, id, scorable }) => {
+      // Listening was restarted meanwhile (a new word, Iris talking): this phrase is old news, but
+      // don't leave "Checking…" on the screen.
+      if (s !== this.session) {
+        if (!this.pending) this.onchecking?.(false)
+        return
+      }
       const text = cleanTranscript(raw)
-      if (!text) return
+      if (!text) {
+        if (this.pending <= 1) this.onchecking?.(false)
+        return
+      }
       this.heard.push(text)
-      this.onresult?.({
+      this.onresult?.(Object.assign({
         resultIndex: this.heard.length - 1,
         results: this.heard.map((t) => Object.assign([{ transcript: t }], { isFinal: true })),
-      })
+      }, { phrase: scorable ? id : null }))
     }, (err: unknown) => {
       this.fail(s, err)
     }).finally(() => { if (s === this.session) this.pending -= 1 })
@@ -478,6 +552,8 @@ export class LocalRecognition implements RecognitionLike {
     this.active = false
     this.ending = false
     this.session++
+    // Phrases still being written down belong to the old session: they no longer count as pending.
+    this.pending = 0
     capture.sink = null
     this.finder = null
     if (broken) capture.shutdown()

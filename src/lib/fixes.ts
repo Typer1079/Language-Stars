@@ -100,6 +100,11 @@ export const KNOWN_FIXES: KnownFix[] = [
     match: (p) => /LISTEN_LOCAL — (?:failed, using the browser's listening: Error: Invalid argument|loading (?:tl|es|ja|zh|ko)\b)/.test(p.log ?? ''),
   },
   {
+    id: 'whisper-answer-check', version: '1.18.0',
+    title: 'On-device listening heard the learner but it didn’t count: the recording is now checked against the answer itself when Whisper spells it differently (and Iris’s own voice can’t pass it, 1.17.3)',
+    match: (p) => /LISTEN_LOCAL/.test(text(p)) && /HEARD/.test(text(p)) && struggle(p.kind),
+  },
+  {
     id: 'languages-removed', version: '1.16.0',
     title: 'French, Portuguese and Farsi were taken out (no on-device listening for them), so their reports are closed',
     match: (p) => ['french', 'portuguese', 'farsi'].includes(p.mode ?? ''),

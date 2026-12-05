@@ -12,6 +12,28 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.18.0',
+    date: '2026-12-05',
+    title: 'Iris listens for the answer itself',
+    items: [
+      '🎯 When Iris writes down a right answer a little differently (a short word, a young voice, an accent), she now plays back what was said against the answer itself before calling it a miss. More right answers count; a different word still doesn’t.',
+      '⏳ That extra check takes a second or two on a phone, while “Checking what you said…” shows.',
+      '🛠️ “Checking what you said…” no longer stays on the screen when nothing came of it (for example when Iris started talking or the word changed).',
+      '✋ With Hold to talk, after a try that didn’t match, Iris says to hold the button and try again.',
+    ],
+  },
+  {
+    version: '1.17.3',
+    date: '2026-12-05',
+    title: 'Only the learner’s answer counts',
+    items: [
+      '🔇 On a computer, Iris’s own voice (from the speakers) could be heard as the learner saying the answer, and earn the star. Now the microphone is ignored while she talks.',
+      '🎧 After you speak, Iris shows “Checking what you said…” while she listens back, so there’s no need to say it again.',
+      '🇨🇳 Chinese answers count when Iris writes them in Traditional characters (謝謝 for 谢谢), and a filler or a repeat (“嗯，你好”, “はい、はい”, “네, 네”) no longer gets in the way in Chinese, Japanese and Korean.',
+      '🗣️ Saying the English word isn’t an answer anymore (“sorry” for pasensya na, “hello” for kumusta). Words that are the same in both languages, like taxi or computer, still count.',
+    ],
+  },
+  {
     version: '1.17.2',
     date: '2026-12-03',
     title: 'Version number where you can see it',

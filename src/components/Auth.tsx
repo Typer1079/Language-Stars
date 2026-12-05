@@ -8,6 +8,14 @@ import { StartDeviceLink } from './Devices'
 import { TERMS_VERSION } from '../lib/legal'
 import { KEYS, local } from '../lib/storage'
 import { Notice } from './ui/Notice'
+import { SUBJECTS } from '../lib/subjects'
+
+/** "five languages": counted from the course, so it stays right when languages are added or taken out. */
+const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
+const languageCount = () => {
+  const n = SUBJECTS.filter((s) => s.language).length
+  return `${NUMBER_WORDS[n] ?? n} language${n === 1 ? '' : 's'}`
+}
 import { PasswordField } from './ui/PasswordField'
 import { checkPassword, missingSentence, passwordErrorText } from '../lib/password'
 import { deviceCanUnlockPasskeys, passkeyWords } from '../lib/passkeyWords'
@@ -94,7 +102,7 @@ export default function Auth() {
       <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-3xl shadow-md">⭐</div>
       <h1 className="font-kids text-3xl font-bold">Language Stars</h1>
       <p className="mt-1 text-sm text-slate-600">
-        {mode === 'signin' ? 'Sign in to practice reading, spelling and eight languages.' : mode === 'signup' ? 'Create your account.' : 'Reset your password.'}
+        {mode === 'signin' ? `Sign in to practice reading, spelling and ${languageCount()}.` : mode === 'signup' ? 'Create your account.' : 'Reset your password.'}
       </p>
 
       {mode === 'signup' && (

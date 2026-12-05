@@ -6,7 +6,7 @@ const chunk = (level: number, ms = 100) => new Float32Array((16000 * ms) / 1000)
 const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms))
 
 /** A pretend Whisper: the test decides what it writes down. */
-function fakeWhisper(opts: { fail?: boolean; text?: string } = {}) {
+function fakeWhisper(opts: { fail?: boolean; text?: string; delay?: number } = {}) {
   const state = { calls: [] as { seconds: number; language: string }[] }
   const g = globalThis as unknown as Record<string, unknown>
   g.__whisperFake = {
@@ -16,6 +16,7 @@ function fakeWhisper(opts: { fail?: boolean; text?: string } = {}) {
     },
     transcribe: async (audio: Float32Array, language: string) => {
       state.calls.push({ seconds: audio.length / 16000, language })
+      if (opts.delay) await new Promise((r) => setTimeout(r, opts.delay))
       return opts.text ?? 'salamat'
     },
   }
@@ -140,6 +141,85 @@ describe('on-device listening (Whisper)', () => {
     r.stop()
     await tick(120)
     expect(order).toEqual(['magandang gabi', 'end'])
+  })
+
+  it('while Iris talks the microphone is ignored, and a phrase that was being heard is dropped', async () => {
+    const state = fakeWhisper()
+    const r = new LocalRecognition('tagalog')
+    const heard: string[] = []
+    r.onresult = (e) => heard.push(e.results[e.resultIndex][0].transcript)
+    r.start()
+    await tick()
+    for (let i = 0; i < 3; i++) feedLocalMic(chunk(0.002))
+    for (let i = 0; i < 4; i++) feedLocalMic(chunk(0.1)) // something starts…
+    r.mute(true) // …and Iris starts talking
+    for (let i = 0; i < 10; i++) feedLocalMic(chunk(0.1)) // her voice through the speakers
+    for (let i = 0; i < 9; i++) feedLocalMic(chunk(0.002))
+    r.mute(false, 0)
+    for (let i = 0; i < 9; i++) feedLocalMic(chunk(0.002))
+    await tick()
+    expect(state.calls).toHaveLength(0)
+    expect(heard).toEqual([])
+    // After she stops, the learner is heard again.
+    for (let i = 0; i < 7; i++) feedLocalMic(chunk(0.1))
+    for (let i = 0; i < 9; i++) feedLocalMic(chunk(0.002))
+    await tick()
+    expect(heard).toEqual(['salamat'])
+    r.abort()
+  })
+
+  it('a short tail after Iris stops is ignored too', async () => {
+    const state = fakeWhisper()
+    const r = new LocalRecognition('tagalog')
+    r.start()
+    await tick()
+    r.mute(true)
+    r.mute(false, 10_000)
+    for (let i = 0; i < 8; i++) feedLocalMic(chunk(0.1))
+    for (let i = 0; i < 9; i++) feedLocalMic(chunk(0.002))
+    await tick()
+    expect(state.calls).toHaveLength(0)
+    r.abort()
+  })
+
+  it('says when it’s checking what was said, and when that came to nothing', async () => {
+    fakeWhisper({ text: '(coughs)' })
+    const r = new LocalRecognition('tagalog')
+    const checking: boolean[] = []
+    r.onchecking = (on) => checking.push(on)
+    r.start()
+    await tick()
+    for (let i = 0; i < 8; i++) feedLocalMic(chunk(0.1))
+    for (let i = 0; i < 9; i++) feedLocalMic(chunk(0.002))
+    await tick()
+    expect(checking).toEqual([true, false])
+    r.abort()
+  })
+
+  it('a phrase still being written down when listening stops doesn’t leave “Checking…” up', async () => {
+    fakeWhisper({ delay: 30 })
+    const r = new LocalRecognition('tagalog')
+    const checking: boolean[] = []
+    const onresult = vi.fn()
+    r.onchecking = (on) => checking.push(on)
+    r.onresult = onresult
+    r.start()
+    await tick()
+    for (let i = 0; i < 8; i++) feedLocalMic(chunk(0.1))
+    for (let i = 0; i < 9; i++) feedLocalMic(chunk(0.002))
+    expect(checking).toEqual([true])
+    r.abort() // the next word, say
+    await tick(60)
+    expect(onresult).not.toHaveBeenCalled()
+    expect(checking).toEqual([true, false])
+    // Listening again afterwards: nothing left over counts as still being written down.
+    r.start()
+    await tick()
+    for (let i = 0; i < 8; i++) feedLocalMic(chunk(0.1))
+    for (let i = 0; i < 9; i++) feedLocalMic(chunk(0.002))
+    await tick(60)
+    expect(onresult).toHaveBeenCalledTimes(1)
+    r.abort()
   })
 
   it('drops captions Whisper invents in silence', async () => {

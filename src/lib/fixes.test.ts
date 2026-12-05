@@ -132,3 +132,16 @@ describe('reports copied Nov 29, 9:32 PM', () => {
     expect(reports.map((p) => fixStatus(p, '1.15.6 (build 79)')?.state)).toEqual(Array(reports.length).fill('fixed'))
   })
 })
+
+describe('on-device listening reports (1.17)', () => {
+  const app = 'iPhone · iOS 18.7 · Safari · Home Screen app'
+  const p = r({ mode: 'tagalog', item: 'please → pakiusap', device: app, app_version: '1.17.0 (build 90)', log: 'LISTEN_LOCAL — whisper ready\nMIC_STARTED — lang=tagalog (on this device)\nLISTEN_LOCAL — wrote down in 1400 ms\nHEARD — "Bakit po?" target="pakiusap"' })
+  it('words Whisper heard that didn’t count are covered by the answer check in 1.18.0', () => {
+    expect(fixStatus(p, '1.17.3 (build 93)')).toMatchObject({ state: 'waiting', fix: { id: 'whisper-answer-check' } })
+    expect(fixStatus(p, '1.18.0 (build 94)')?.state).toBe('fixed')
+  })
+  it('stays open when sent from 1.18.0, or when nothing was heard', () => {
+    expect(fixStatus({ ...p, app_version: '1.18.0 (build 94)' }, '1.18.0')).toBeNull()
+    expect(fixStatus({ ...p, log: 'LISTEN_LOCAL — whisper ready\nMIC_AUDIO' }, '1.18.0')?.fix.id).not.toBe('whisper-answer-check')
+  })
+})

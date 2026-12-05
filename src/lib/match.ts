@@ -354,6 +354,42 @@ export function isSpanishMatch(transcript: string, target: string, variants?: st
   return bestWindowDistance(t, h) <= spanishTolerance(t.length)
 }
 
+/** Sounds people make while thinking, in Chinese, Japanese (in hiragana) and Korean. */
+const FILLERS = ['那个', '就是', '嗯嗯', '嗯', '呃', '啊', '哦', '噢', '唔', 'えっと', 'ええと', 'えーと', 'えー', 'あのう', 'あの', 'うーん', '음', '어', '저기', '그']
+
+/**
+ * What was heard, plus the same with fillers taken off the start and end, and with a repeat
+ * folded ("はいはい" → "はい"). Never empties it: a filler that is the whole answer stays.
+ * Only adds ways to read it: what was heard is always tried as it is.
+ */
+function nativeForms(h: string): string[] {
+  const out = new Set([h])
+  // Every way of taking fillers off the ends ("음음식": "음식", "식"): an answer can start with a
+  // sound that's also a filler (음식, 어제), so each step is kept.
+  const queue = [h]
+  while (queue.length) {
+    const t = queue.pop()!
+    for (const f of FILLERS) {
+      for (const next of [t.startsWith(f) ? t.slice(f.length) : '', t.endsWith(f) ? t.slice(0, -f.length) : '']) {
+        if (next && !out.has(next)) {
+          out.add(next)
+          queue.push(next)
+        }
+      }
+    }
+  }
+  // Said more than once ("谢谢谢谢" → "谢谢", and "谢"): every repeating unit.
+  for (const x of [...out]) {
+    const chars = [...x]
+    for (let d = 1; d <= chars.length / 2; d++) {
+      if (chars.length % d) continue
+      const unit = chars.slice(0, d).join('')
+      if (unit.repeat(chars.length / d) === x) out.add(unit)
+    }
+  }
+  return [...out]
+}
+
 /**
  * Japanese, Korean, Chinese and Persian are compared in their own script: case, spacing,
  * punctuation, katakana vs hiragana, Arabic vs Persian letter forms and digit styles don't matter.
@@ -426,10 +462,13 @@ export function answerScore(heard: string, answers: string[], script: 'latin' | 
   }
   const h = nativeKey(heard)
   if (!h) return 0
+  // A filler before or after ("嗯，你好", "えっと、はい") or the answer said twice ("はい、はい",
+  // "네, 네") still counts, even for a one- or two-character answer.
+  const forms = nativeForms(h)
   for (const a of answers) {
     const c = nativeKey(a)
     if (!c) continue
-    if (c.length <= 2 ? h === c : h.includes(c)) best = Math.max(best, c.length)
+    if (c.length <= 2 ? forms.includes(c) : forms.some((f) => f.includes(c))) best = Math.max(best, c.length)
     else if (c.length >= 6 && h.length >= c.length * 0.7) {
       const d = bestWindowDistance(c, h)
       if (d <= Math.floor(c.length * 0.15)) best = Math.max(best, c.length - d - 0.5)

@@ -534,6 +534,34 @@ test('Hold to talk with on-device listening: what was said is written down after
   await expect.poll(() => state.learners[0].lifetime_stars, { timeout: 8000 }).toBeGreaterThan(20)
 })
 
+test('Hold to talk with on-device listening: a misspelled right answer is checked after letting go, and counts', async ({ page }) => {
+  await page.addInitScript(FAKE_WHISPER)
+  await page.addInitScript(() => localStorage.setItem('language-stars.hold-to-talk-v2', '1'))
+  const state = await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Olivia', mode: 'tagalog', lifetime_stars: 20 })] })
+  await signIn(page)
+  await page.getByRole('button', { name: 'Play as Olivia' }).click()
+  await page.evaluate(() => { const w = window as unknown as { __localReady: () => void; __whisperDelay: number }; w.__localReady(); w.__whisperDelay = 800 })
+  await expect(page.getByText('Say this English word in Tagalog')).toBeVisible()
+  const localSay = (t: string, pause = true) => page.evaluate(([w, p]) => (window as unknown as { __localSay: (t: string, p: boolean) => boolean }).__localSay(w as string, p as boolean), [t, pause] as const)
+  const hold = page.getByTestId('hold-to-talk')
+  await expect(hold).toBeVisible()
+  await page.getByRole('button', { name: '👀 Reveal the Tagalog' }).click()
+  const answer = await page.getByTestId('answer-word').innerText()
+  await page.evaluate((a) => {
+    ;(window as unknown as { __scoreFor: (t: string[]) => number[] }).__scoreFor = (texts) => texts.map((t, i) => (i === texts.length - 1 ? -0.8 : t === a ? -1.5 : -5.0))
+  }, answer)
+  await page.waitForTimeout(700)
+  await hold.hover()
+  await page.mouse.down()
+  await expect(hold).toContainText('Listening… let go when done')
+  await expect.poll(() => localSay('Dao?', false)).toBe(true)
+  await page.mouse.up()
+  // Written down after letting go ("Dao?" isn't the answer as spelled), then checked: it counts.
+  await expect.poll(() => state.learners[0].lifetime_stars, { timeout: 8000 }).toBeGreaterThan(20)
+  const scored = await page.evaluate(() => (window as unknown as { __scored: string[][] }).__scored)
+  expect(scored.at(-1)![0]).toBe(answer)
+})
+
 test('asking Iris again and again gives more pronunciation help', async ({ page }) => {
   await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', mode: 'japanese' })] })
   await page.addInitScript(() => {
@@ -1124,7 +1152,7 @@ test('hold to talk: only what is said while holding counts, and it is offered wh
   const say = (t: string) => page.evaluate((w) => (window as unknown as { __say: (t: string) => boolean }).__say(w), t)
   await page.getByRole('button', { name: /Listen|Start/ }).first().click()
   // Other people talking (long sentences, twice): the app offers Hold to talk.
-  await expect.poll(async () => { await say('mom said we are going to the store after lunch today okay'); return page.getByText(/Other people are talking nearby/).count() }, { timeout: 10000, intervals: [600] }).toBeGreaterThan(0)
+  await expect.poll(async () => { await say('mom said we are going to the store after lunch hmm okay'); return page.getByText(/Other people are talking nearby/).count() }, { timeout: 10000, intervals: [600] }).toBeGreaterThan(0)
   await page.getByRole('button', { name: 'Turn on Hold to talk' }).click()
   const hold = page.getByTestId('hold-to-talk')
   await expect(hold).toContainText('Hold to talk')
@@ -1225,7 +1253,8 @@ test('a microphone that is on but hears nothing (3 silent tries) opens “Iris c
   await page.getByRole('button', { name: 'Play as Ethan' }).click()
   await page.getByRole('button', { name: /Listen|Start/ }).first().click()
   for (let i = 0; i < 3; i++) {
-    await expect.poll(() => page.evaluate(() => (window as unknown as { __micError: (c: string) => boolean }).__micError('no-speech')), { timeout: 5000 }).toBe(true)
+    // (Iris may be talking in between, with the microphone off: wait for it to be back.)
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __micError: (c: string) => boolean }).__micError('no-speech')), { timeout: 15000 }).toBe(true)
   }
   const help = page.getByRole('dialog', { name: 'Iris can’t hear you' })
   await expect(help).toContainText('forearm’s length')
@@ -1240,7 +1269,7 @@ test('noisy room: “More tips” explains what to change and can turn on Hold t
   await page.getByRole('button', { name: 'Play as Ethan' }).click()
   await page.getByRole('button', { name: /Listen|Start/ }).first().click()
   await expect.poll(async () => {
-    await page.evaluate(() => (window as unknown as { __say: (t: string) => boolean }).__say('mom said we are going to the store after lunch today okay'))
+    await page.evaluate(() => (window as unknown as { __say: (t: string) => boolean }).__say('mom said we are going to the store after lunch hmm okay'))
     return page.getByText(/Other people are talking nearby/).count()
   }, { timeout: 10000, intervals: [600] }).toBeGreaterThan(0)
   await page.getByRole('button', { name: 'More tips' }).click()
@@ -1293,4 +1322,94 @@ test('the version shows on the sign-in page and on Who’s learning?', async ({ 
   await signIn(page)
   await expect(page.getByText('Who’s learning?')).toBeVisible()
   await expect(page.getByTestId('app-version')).toHaveText(`v${version}`)
+})
+
+test('on a computer, Iris’s own voice through the speakers doesn’t count as the answer', async ({ page }) => {
+  await page.addInitScript(FAKE_WHISPER)
+  await page.addInitScript(() => {
+    // Iris's voice takes 0.7 s per sentence, like a real voice.
+    const w = window as unknown as { __speaking: number }
+    w.__speaking = 0
+    window.speechSynthesis.speak = (u: SpeechSynthesisUtterance) => { w.__speaking++; setTimeout(() => { w.__speaking--; u.onend?.(new Event('end') as SpeechSynthesisEvent) }, 700) }
+    window.speechSynthesis.getVoices = () => []
+  })
+  const state = await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Olivia', mode: 'tagalog', lifetime_stars: 20 })] })
+  await signIn(page)
+  await page.getByRole('button', { name: 'Play as Olivia' }).click()
+  await page.evaluate(() => { const w = window as unknown as { __localReady: () => void; __whisperDelay: number }; w.__localReady(); w.__whisperDelay = 1400 })
+  await expect(page.getByText('Say this English word in Tagalog')).toBeVisible()
+  const speaking = () => page.evaluate(() => (window as unknown as { __speaking: number }).__speaking)
+  await expect.poll(speaking, { timeout: 15000 }).toBe(0)
+  await page.waitForTimeout(1200)
+  await page.getByRole('button', { name: /Ask Iris/ }).click()
+  const answer = await page.getByTestId('answer-word').innerText()
+  // The microphone hears Iris saying the answer, for as long as she talks. Nobody else says anything.
+  await page.evaluate(async (a) => {
+    const w = window as unknown as { __speaking: number; __feedLocal?: (p: Float32Array) => void; __localSay: (t: string, p: boolean) => boolean }
+    await new Promise((r) => setTimeout(r, 100))
+    w.__localSay(a, false)
+    while (w.__speaking > 0) { w.__feedLocal?.(new Float32Array(1600).fill(0.1)); await new Promise((r) => setTimeout(r, 100)) }
+    for (let i = 0; i < 12; i++) w.__feedLocal?.(new Float32Array(1600).fill(0.002))
+  }, answer)
+  await page.waitForTimeout(3000)
+  expect(state.learners[0].lifetime_stars).toBe(20)
+  // The learner says it: Iris checks (it takes a moment), and it counts.
+  await page.evaluate((a) => (window as unknown as { __localSay: (t: string) => boolean }).__localSay(a), answer)
+  await expect(page.getByTestId('mic-panel').getByRole('status')).toContainText('Checking what you said')
+  await expect.poll(() => state.learners[0].lifetime_stars, { timeout: 8000 }).toBeGreaterThan(20)
+})
+
+test('on a computer, the browser’s listening is off while Iris talks, and back when she’s done', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __speaking: number }
+    w.__speaking = 0
+    window.speechSynthesis.speak = (u: SpeechSynthesisUtterance) => { w.__speaking++; setTimeout(() => { w.__speaking--; u.onend?.(new Event('end') as SpeechSynthesisEvent) }, 900) }
+    window.speechSynthesis.getVoices = () => []
+  })
+  const state = await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', lifetime_stars: 20 })] })
+  await signIn(page)
+  await page.getByRole('button', { name: 'Play as Ethan' }).click()
+  const say = (t: string) => page.evaluate((w) => (window as unknown as { __say: (t: string) => boolean }).__say(w), t)
+  const speaking = () => page.evaluate(() => (window as unknown as { __speaking: number }).__speaking)
+  await expect.poll(speaking, { timeout: 15000 }).toBe(0)
+  await expect.poll(() => page.evaluate(() => Boolean((window as unknown as { __rec?: { running: boolean } }).__rec?.running)), { timeout: 8000 }).toBe(true)
+  await page.getByRole('button', { name: /Ask Iris/ }).click()
+  await expect.poll(speaking).toBeGreaterThan(0)
+  const word = await page.evaluate(() => document.querySelector('[data-testid="reading-word"]')?.textContent ?? '')
+  // While she talks (saying the word), nothing is listening.
+  expect(await say(word || 'cat')).toBe(false)
+  expect(state.learners[0].lifetime_stars).toBe(20)
+  await expect.poll(speaking, { timeout: 15000 }).toBe(0)
+  await expect.poll(() => page.evaluate(() => Boolean((window as unknown as { __rec?: { running: boolean } }).__rec?.running)), { timeout: 8000 }).toBe(true)
+})
+
+test('on-device listening checks the recording against the answer: a misspelled right answer counts, a wrong word doesn’t', async ({ page }) => {
+  await page.addInitScript(FAKE_WHISPER)
+  const state = await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Olivia', mode: 'tagalog', lifetime_stars: 20 })] })
+  await signIn(page)
+  await page.getByRole('button', { name: 'Play as Olivia' }).click()
+  await page.evaluate(() => (window as unknown as { __localReady: () => void }).__localReady())
+  await expect(page.getByText('Say this English word in Tagalog')).toBeVisible()
+  await page.getByRole('button', { name: '👀 Reveal the Tagalog' }).click()
+  const answer = await page.getByTestId('answer-word').innerText()
+  const localSay = (t: string) => page.evaluate((w) => (window as unknown as { __localSay: (t: string) => boolean }).__localSay(w), t)
+  const status = page.getByTestId('mic-panel').getByRole('status')
+  await expect(status).toContainText('Listening until you say it', { timeout: 15000 })
+  await page.waitForTimeout(700) // (right after Iris stops, the microphone could still be hearing her)
+  // A wrong word: the answer fits the recording far worse than what Whisper heard.
+  await page.evaluate((a) => {
+    ;(window as unknown as { __scoreFor: (t: string[]) => number[] }).__scoreFor = (texts) => texts.map((t, i) => (i === texts.length - 1 ? -0.8 : t === a ? -5.2 : -4.5))
+  }, answer)
+  await expect.poll(() => localSay('saging')).toBe(true)
+  await expect(page.getByTestId('mic-panel').getByRole('status')).toContainText('Heard “saging”')
+  expect(state.learners[0].lifetime_stars).toBe(20)
+  const scored = await page.evaluate(() => (window as unknown as { __scored: string[][] }).__scored)
+  expect(scored.at(-1)![0]).toBe(answer) // the answer first…
+  expect(scored.at(-1)!.at(-1)).toBe('saging') // …and what Whisper heard last
+  // The right answer, spelled oddly by Whisper ("Dao?"): it fits the recording best, so it counts.
+  await page.evaluate((a) => {
+    ;(window as unknown as { __scoreFor: (t: string[]) => number[] }).__scoreFor = (texts) => texts.map((t, i) => (i === texts.length - 1 ? -0.8 : t === a ? -1.6 : -5.0))
+  }, answer)
+  await localSay('Dao?')
+  await expect.poll(() => state.learners[0].lifetime_stars, { timeout: 8000 }).toBeGreaterThan(20)
 })

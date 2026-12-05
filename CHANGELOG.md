@@ -2,6 +2,65 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.18.0 — 2026-12-05
+No database update.
+- **On-device listening checks the answer itself.** When Whisper's transcription doesn't match, the
+  same recording is scored against the item's answers (the target and accepted variants, never the
+  English prompt; up to 2), up to 5 of the level's other words that look most like what was heard
+  (`closeness`: edit distance on normalized text), and Whisper's own transcription. A score is the
+  average log-probability per token of the text, teacher-forced after Whisper's usual start
+  (`<|startoftranscript|><|lang|><|transcribe|><|notimestamps|>` … `<|endoftext|>`), using the
+  encoder output kept from the transcription (`whisperWorker.ts` keeps the last 3), so only the
+  decoder runs again, 4 texts per batch.
+- **When it counts** (`fitsAnswer`, `VERIFY = { free: 2.0, rival: 0.5, floor: -3.5 }`): the answer
+  scores within 2.0 of the transcription, at least 0.5 above every other word of the level, and
+  above −3.5. Calibrated on 25 recorded single Tagalog words (adult speakers): the word said beat
+  the level's other words 25/25 and was within 2.0 of the transcription 23/25; a word not said was
+  always 3.2 or more below it. English check (jfk.wav): right text −0.25, near misses −2.7 to −3.3,
+  wrong text −3 to −6. A batch of 8 texts took about 1.6 s single-threaded on a Mac. Each check is
+  logged in problem reports as `VERIFY yes/no: answer …, other words …, heard "…" … (ms, language)`
+  so the thresholds can be tuned from real use.
+- The worker now transcribes with the encoder session and `generate({ encoder_outputs })` so the
+  encoding can be kept; if that ever fails (a library change), it falls back to the pipeline and the
+  phrase isn't checked (`scorable: false`). Worker jobs run one at a time.
+- **"Checking what you said…" never sticks.** The engine knows whether it's still on screen and puts
+  the prompt back when a result is dropped (Iris talking, the echo guard, empty text), a check is
+  discarded (the word changed, paused), or a phrase from a stopped session comes back
+  (`LocalRecognition.end()` now resets the pending count). Nothing else on screen is replaced.
+- A right answer confirmed by the check still counts if Iris started helping meanwhile (as coached,
+  like any answer after Ask Iris); a failed check while she talks isn't counted as a miss.
+- Hold to talk: a miss after letting go says "Hold 🎤 and try again" instead of "still listening".
+- Known fixes: `whisper-answer-check` (1.18.0) covers reports where on-device listening heard words
+  that didn't count.
+- Tests: `fitsAnswer`, `answersFor`, `closeness`, the stopped-session checking state; browser tests
+  for a misspelled right answer counting and a wrong word not, with normal listening and with Hold
+  to talk. A reading-mode Hold to talk test's background sentence no longer ends with a word-list
+  word (it could solve the first word by chance).
+
+## 1.17.3 — 2026-12-05
+No database update.
+- **Iris's voice isn't the learner's answer.** On computers the microphone stayed open while Iris
+  talked; her voice from the speakers (which echo cancellation doesn't reliably remove for the
+  system's speech voice) could be written down and pass the item, confirmed in a browser test. Now
+  `say()` mutes on-device listening (`LocalRecognition.mute()`: microphone sound ignored, the phrase
+  in progress dropped, plus a 0.5 s tail after she stops) and aborts the browser's recognizer on
+  computers (iPhone/iPad already stopped it). The deliberate "aborted" isn't logged as a microphone
+  error.
+- **"Checking what you said…"** while Whisper writes a phrase down (`onchecking`), so learners don't
+  repeat themselves; back to the usual prompt if it came to nothing.
+- **Chinese/Japanese/Korean matching**: Traditional characters are converted to Simplified before
+  comparing (`languages/hanzi.ts`: every Traditional form of the course's 406 characters, 183
+  entries, generated from OpenCC's tables via opencc-js; regenerate with a script that maps each
+  CJK code point through opencc-js `tw/hk/t/twp → cn` and keeps those landing on a course
+  character). Fillers at either end (嗯, えっと, 음 …) and repeats ("はいはい") are tried away, even for
+  one- and two-character answers. Measured over all 300 items each: Traditional 48% → 100%; filler
+  or repeat 30–53% → 100%; wrong-word rejection unchanged.
+- **The English prompt isn't an answer** (`isEnglishPrompt`): 20 Tagalog variants that are just the
+  English prompt ("sorry", "hello", "excuse me po", "you're welcome", "airport" …) no longer count,
+  unless the Tagalog word sounds like the English one (taksi, tiket, kompyuter, sero, dyaket,
+  restawran keep theirs).
+- The sign-in page counts the languages ("five languages") instead of saying "eight".
+
 ## 1.17.2 — 2026-12-03
 No database update.
 - `VersionTag` (`v1.17.2`, full build in its title) on the sign-in page footer and under "Who's

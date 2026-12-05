@@ -1,5 +1,5 @@
 import { isWordMatch } from './match'
-import { isLanguageAnswer } from './languageMatch'
+import { answersFor, closeness, fitsAnswer, isLanguageAnswer } from './languageMatch'
 import { levelItems, type PracticeItem } from './progress'
 import { soundPieces, soundsLike } from './pronounce'
 import { canFilterNoise, createRecognition, getCleanMicTrack, releaseCleanMic, speakSegments, cancelSpeech, hasVoice, IS_IOS, languageVoice, type RecognitionLike, type VoiceSegment } from './speech'
@@ -8,7 +8,7 @@ import { ENCOURAGING_NICKNAMES } from './wordBanks'
 import { wordHelp } from './phonics'
 import { beeRequest, extractLetters, judgeSpelling, sayLetters, wantsRestart, type BeeRequest } from './spelling'
 import { subject } from './subjects'
-import { DOWNLOAD_MB, isLocal, lastMs, localFor, LocalRecognition, modelSaved, releaseLocalMic } from './localListening'
+import { DOWNLOAD_MB, isLocal, lastMs, lastScoreMs, localFor, LocalRecognition, modelSaved, releaseLocalMic, scorePhrase } from './localListening'
 
 export type Tone = 'neutral' | 'listening' | 'success' | 'coach'
 /**
@@ -146,9 +146,13 @@ export class PracticeEngine {
   /** Hold to talk was turned on after missed tries, for this word only. */
   private askHold = false
   /** Hold to talk let go with on-device listening: waiting for it to write down what was said. */
+  /** "🎧 Checking what you said…" is in the status box (anything else shown there clears this). */
+  private checkingShown = false
   private holdFlush = false
   /** Tries on this word that were heard but didn't match. */
   private misses = 0
+  /** The browser's listening was stopped on purpose while Iris talks (its "aborted" isn't a problem). */
+  private quietForIris = false
   private holding = false
   private releaseTimer: ReturnType<typeof setTimeout> | undefined
   /** Everything heard for this item so far, across microphone sessions (iPhone restarts the mic after each pause). */
@@ -161,7 +165,13 @@ export class PracticeEngine {
   private voiceWatchdog: ReturnType<typeof setTimeout> | undefined
 
   constructor(hooks: EngineHooks, opts: { holdToTalk?: boolean } = {}) {
-    this.hooks = hooks
+    this.hooks = {
+      ...hooks,
+      feedback: (title, sub, tone) => {
+        this.checkingShown = false
+        hooks.feedback(title, sub, tone)
+      },
+    }
     this.holdMode = Boolean(opts.holdToTalk)
   }
 
@@ -703,6 +713,16 @@ export class PracticeEngine {
     this.stopListening(true, IOS)
     this.stopVoice()
     this.coachSpeaking = true
+    // Iris's voice comes out of the speakers and goes straight back into the microphone (a computer
+    // can't always cancel that echo), and it would count as the learner's answer. So while she talks,
+    // on-device listening ignores the microphone, and the browser's listening is stopped (it starts
+    // again when she's done). On iPhone and iPad it's already stopped above.
+    const r = this.recognition
+    if (isLocal(r)) r.mute(true)
+    else if (!IOS && r && this.recActive) {
+      this.quietForIris = true
+      try { r.abort() } catch { /* not running */ }
+    }
     this.hooks.mic('warming', 'Iris is talking…')
     let done = false
     const finish = () => {
@@ -712,6 +732,7 @@ export class PracticeEngine {
       this.coachSpeaking = false
       this.cancelVoice = null
       this.lastCoachEnd = Date.now()
+      this.unmute()
       this.hooks.mic('idle')
       if (onEnd) setTimeout(onEnd, IOS ? 60 : 0)
     }
@@ -731,6 +752,42 @@ export class PracticeEngine {
     this.coachSpeaking = false
     if (cancel) cancel()
     else cancelSpeech()
+    this.unmute()
+  }
+
+  /** Iris stopped talking: on-device listening hears the microphone again (after a short tail). */
+  private unmute() {
+    const r = this.recognition
+    if (isLocal(r)) r.mute(false)
+  }
+
+  /** What to do now, in the status box: hold-to-talk instructions or "Say … in …!". */
+  private promptFeedback() {
+    const it = this.item
+    if (!it) return
+    if (this.holdMode && !this.holding) {
+      if (this.mode === 'spelling') this.hooks.feedback('Hold 🎤 and spell the word', 'Let go when you’re done. Only you are heard while you hold it.', 'neutral')
+      else if (this.lang && it.spanish) this.hooks.feedback(`Hold 🎤 and say "${it.spanish.en}" in ${this.lang.name}`, 'Let go when you’re done. Only you are heard while you hold it.', 'neutral')
+      else this.hooks.feedback(`Hold 🎤 and say "${it.target}"`, 'Let go when you’re done. Only you are heard while you hold it.', 'neutral')
+    } else if (this.mode === 'spelling') {
+      this.hooks.feedback('Spell the word out loud!', 'One letter at a time • or say “definition”, “sentence”, “part of speech”, “origin” or “repeat”', 'listening')
+    } else if (this.lang && it.spanish) {
+      this.hooks.feedback(`Say "${it.spanish.en}" in ${this.lang.name}!`, 'Listening until you say it • Shift shows the word • Space asks Iris • Next to move on', 'listening')
+    } else {
+      this.hooks.feedback(`Say "${it.target}"!`, 'Listening for the word...', 'listening')
+    }
+  }
+
+  /**
+   * On-device listening said "Checking what you said…" but nothing came of it (the phrase was
+   * empty, arrived while Iris talked, or the word changed meanwhile): back to the prompt. Only that
+   * message is replaced, never anything shown since.
+   */
+  private clearChecking() {
+    if (!this.checkingShown) return
+    this.checkingShown = false
+    if (this.solved || this.paused || !this.item) return
+    this.promptFeedback()
   }
 
   private listenWindow(durationMs: number, onTimeout?: () => void) {
@@ -740,20 +797,12 @@ export class PracticeEngine {
       this.listening = false
       clearTimeout(this.turnTimer)
       this.hooks.mic('idle', 'Hold to talk')
-      if (this.mode === 'spelling') this.hooks.feedback('Hold 🎤 and spell the word', 'Let go when you’re done. Only you are heard while you hold it.', 'neutral')
-      else if (this.lang && this.item.spanish) this.hooks.feedback(`Hold 🎤 and say "${this.item.spanish.en}" in ${this.lang.name}`, 'Let go when you’re done. Only you are heard while you hold it.', 'neutral')
-      else this.hooks.feedback(`Hold 🎤 and say "${this.item.target}"`, 'Let go when you’re done. Only you are heard while you hold it.', 'neutral')
+      this.promptFeedback()
       return
     }
     this.listening = true
     this.hooks.mic('warming', 'Opening microphone...')
-    if (this.mode === 'spelling') {
-      this.hooks.feedback('Spell the word out loud!', 'One letter at a time • or say “definition”, “sentence”, “part of speech”, “origin” or “repeat”', 'listening')
-    } else if (this.lang && this.item.spanish) {
-      this.hooks.feedback(`Say "${this.item.spanish.en}" in ${this.lang.name}!`, 'Listening until you say it • Shift shows the word • Space asks Iris • Next to move on', 'listening')
-    } else {
-      this.hooks.feedback(`Say "${this.item.target}"!`, 'Listening for the word...', 'listening')
-    }
+    this.promptFeedback()
     this.startRecognition()
     if (onTimeout) {
       clearTimeout(this.turnTimer)
@@ -815,6 +864,79 @@ export class PracticeEngine {
     }
   }
 
+  /**
+   * Something was heard that isn't the answer: count the miss and say what was heard. After three,
+   * Hold to talk for the rest of this word (only the learner's own words, from press to let go);
+   * "Back to listening" or the next word ends it.
+   */
+  private missed(top: string, final: boolean) {
+    const item = this.item
+    if (!item || !final) return
+    const words = (t: string) => t.trim().split(/\s+/).filter(Boolean).length
+    if (this.lang && item.spanish && UNSUPPORTED_SPEECH.has(subject(this.mode).speechLang)) {
+      this.englishTries += 1
+      if (this.englishTries === 3) {
+        this.hooks.log('SELF_CHECK', 'offered')
+        this.hooks.selfCheck?.(true)
+      }
+    }
+    const prompt = this.lang && item.spanish ? `Say "${item.spanish.en}" in ${this.lang.name}!` : `Say "${item.target}"!`
+    this.misses += 1
+    if (this.misses >= 3 && !this.holdMode) {
+      this.holdMode = true
+      this.askHold = true
+      this.holding = false
+      this.hooks.log('HOLD_TO_TALK', `on after ${this.misses} tries`)
+      this.hooks.holdChanged?.(true)
+      this.stopListening(true, true)
+      this.listenWindow(this.listenMs)
+      this.hooks.feedback(this.lang && item.spanish ? `Hold 🎤 and say "${item.spanish.en}" in ${this.lang.name}` : `Hold 🎤 and say "${item.target}"`,
+        `Heard “${top}”. Let’s try Hold to talk: press, say it, let go.`, 'neutral')
+      return
+    }
+    const now = Date.now()
+    const noisy = words(top) > words(item.target) + 4
+    if (noisy) this.noisyMisses = [...this.noisyMisses.filter((t) => now - t < 15000), now]
+    if (noisy && this.noisyMisses.length >= 2) {
+      this.hooks.log('NOISY', `"${top.slice(0, 60)}"`)
+      if (!this.holdMode) this.hooks.noisy?.()
+      this.hooks.feedback(prompt, 'It’s noisy here. Hold the device close and say it clearly.', 'listening')
+    } else if (!noisy && this.holdMode && !this.holding) {
+      // Hold to talk, let go: what was heard was checked after the microphone stopped.
+      this.hooks.feedback(this.lang && item.spanish ? `Hold 🎤 and say "${item.spanish.en}" in ${this.lang.name}` : `Hold 🎤 and say "${item.target}"`,
+        `Heard “${top}”. Hold 🎤 and try again.`, 'neutral')
+    } else if (!noisy) {
+      this.hooks.feedback(prompt, `Heard “${top}”. Try again, still listening…`, 'listening')
+    }
+  }
+
+  /**
+   * On-device listening: does the recording itself fit this item's answer? Whisper scores how well
+   * the answer, a few of the level's other words, and its own spelling fit what was said (see
+   * whisperWorker.ts). It counts when the answer fits best among the level's words, nearly as well as
+   * Whisper's own spelling, and well enough on its own. Measured on 25 recorded Tagalog words (adult
+   * speakers): the word said always beat the other words, was within 2 of Whisper's spelling in 23
+   * of 25, and a word that wasn't said was always at least 3.2 below it.
+   */
+  private async verify(r: LocalRecognition, phrase: number, it: PracticeItem, heard: string): Promise<boolean> {
+    const lang = this.lang!
+    const targets = answersFor(it).slice(0, 2)
+    const rivals = (it.level ? levelItems(it.level, this.mode) : [])
+      .filter((o) => o.key !== it.key && o.target !== it.target)
+      .map((o) => o.target)
+      .sort((a, b) => closeness(heard, a) - closeness(heard, b))
+      .slice(0, 5)
+    const texts = [...targets, ...rivals, heard]
+    const scores = await scorePhrase(phrase, r.language, texts)
+    if (!scores || scores.length !== texts.length) return false
+    const t = Math.max(...scores.slice(0, targets.length))
+    const rival = rivals.length ? Math.max(...scores.slice(targets.length, targets.length + rivals.length)) : -Infinity
+    const free = scores[scores.length - 1]
+    const ok = fitsAnswer(t, rival, free)
+    this.hooks.log('VERIFY', `${ok ? 'yes' : 'no'}: answer ${t.toFixed(2)}, other words ${Number.isFinite(rival) ? rival.toFixed(2) : '–'}, heard "${heard}" ${free.toFixed(2)} (${lastScoreMs} ms, ${lang.name})`)
+    return ok
+  }
+
   /** Whisper's language for this subject on this device (null: the browser's own listening). */
   private localLang(): string | null {
     return this.mode === 'reading' || this.mode === 'spelling' ? null : localFor(this.mode)
@@ -832,6 +954,16 @@ export class PracticeEngine {
         if (mb === 0) this.hooks.log('LISTEN_LOCAL', `whisper ${saved ? 'opening' : 'downloading'} (${r.language})`)
         if (mb === null && !r.lastError) this.hooks.log('LISTEN_LOCAL', 'whisper ready')
       }
+      // Whisper takes a moment to write down what was said: say so, so the learner doesn't repeat it.
+      r.onchecking = (on) => {
+        if (!on) return this.clearChecking()
+        if (this.coachSpeaking || this.solved || this.paused || !this.item) return
+        if (!this.listening && !this.holdFlush) return
+        const it = this.item
+        const title = this.lang && it.spanish ? `Say "${it.spanish.en}" in ${this.lang.name}!` : `Say "${it.target}"!`
+        this.hooks.feedback(title, '🎧 Checking what you said…', 'listening')
+        this.checkingShown = true
+      }
     }
     if (!r) {
       this.hooks.log('MIC_UNSUPPORTED')
@@ -843,6 +975,7 @@ export class PracticeEngine {
       this.micOn = true
       this.noStartCount = 0
       this.recActive = true
+      this.quietForIris = false
       this.seenResults = 0
       this.baseline = 0
       this.appendedIdx = -1
@@ -875,8 +1008,8 @@ export class PracticeEngine {
       this.seenResults = event.results.length
       this.langResults = true
       this.quietEnds = 0
-      if (!this.listening || this.coachSpeaking || this.solved || this.paused || !this.item) return
-      if (Date.now() - this.lastCoachEnd < 450) return // the coach's own voice echoing
+      if (!this.listening || this.coachSpeaking || this.solved || this.paused || !this.item) return this.clearChecking()
+      if (Date.now() - this.lastCoachEnd < 450) return this.clearChecking() // the coach's own voice echoing
       // Only speech from this word's turn (the microphone stays on between words).
       const from = Math.max(event.resultIndex, this.baseline)
       const candidates: string[] = []
@@ -888,7 +1021,7 @@ export class PracticeEngine {
         for (let a = 0; a < res.length; a++) if (res[a]?.transcript) candidates.push(res[a].transcript)
       }
       top = top.trim()
-      if (!top) return
+      if (!top) return this.clearChecking()
       if (this.mode === 'spelling') {
         this.onSpelling(event.results, from)
         return
@@ -920,42 +1053,26 @@ export class PracticeEngine {
         this.hooks.solved(hit.trim(), coached)
         return
       }
-      // Finished hearing something else: show what was heard, keep listening.
-      if (event.results[event.results.length - 1]?.isFinal) {
-        if (this.lang && this.item.spanish && UNSUPPORTED_SPEECH.has(subject(this.mode).speechLang)) {
-          this.englishTries += 1
-          if (this.englishTries === 3) {
-            this.hooks.log('SELF_CHECK', 'offered')
-            this.hooks.selfCheck?.(true)
-          }
-        }
-        const prompt = this.lang && this.item.spanish ? `Say "${this.item.spanish.en}" in ${this.lang.name}!` : `Say "${this.item.target}"!`
-        // Three tries heard but not matching: Hold to talk for the rest of this word (only the
-        // learner's own words, from press to let go). "Back to listening" or the next word ends it.
-        this.misses += 1
-        if (this.misses >= 3 && !this.holdMode) {
-          this.holdMode = true
-          this.askHold = true
-          this.holding = false
-          this.hooks.log('HOLD_TO_TALK', `on after ${this.misses} tries`)
-          this.hooks.holdChanged?.(true)
-          this.stopListening(true, true)
-          this.listenWindow(this.listenMs)
-          this.hooks.feedback(this.lang && this.item.spanish ? `Hold 🎤 and say "${this.item.spanish.en}" in ${this.lang.name}` : `Hold 🎤 and say "${this.item.target}"`,
-            `Heard “${top}”. Let’s try Hold to talk: press, say it, let go.`, 'neutral')
-          return
-        }
-        const now = Date.now()
-        const noisy = words(top) > words(this.item.target) + 4
-        if (noisy) this.noisyMisses = [...this.noisyMisses.filter((t) => now - t < 15000), now]
-        if (noisy && this.noisyMisses.length >= 2) {
-          this.hooks.log('NOISY', `"${top.slice(0, 60)}"`)
-          if (!this.holdMode) this.hooks.noisy?.()
-          this.hooks.feedback(prompt, 'It’s noisy here. Hold the device close and say it clearly.', 'listening')
-        } else if (!noisy) {
-          this.hooks.feedback(prompt, `Heard “${top}”. Try again, still listening…`, 'listening')
-        }
+      const final = Boolean(event.results[event.results.length - 1]?.isFinal)
+      // On-device listening: Whisper's spelling didn't match, so check the recording against the
+      // answer itself (and the level's other words) before calling it a miss.
+      const phrase = (event as { phrase?: number | null }).phrase
+      if (final && isLocal(r) && phrase != null && it.spanish && this.lang) {
+        void this.verify(r, phrase, it, top).catch(() => false).then((ok) => {
+          // Moved on meanwhile (next word, paused, already counted): only the status is left to tidy.
+          if (this.item !== it || this.solved || this.paused) return this.clearChecking()
+          if (ok) {
+            // Said right before Iris started helping still counts (and stops her).
+            this.solved = true
+            const coached = this.usedCoach
+            this.stopAll()
+            this.hooks.solved(it.target, coached)
+          } else if (this.coachSpeaking) this.clearChecking()
+          else this.missed(top, true)
+        })
+        return
       }
+      this.missed(top, final)
     }
     r.onerror = (e) => {
       // On-device listening couldn't start (old device, download failed): use the browser's own from
@@ -979,6 +1096,10 @@ export class PracticeEngine {
         this.hooks.feedback('Microphone is off', 'Tap 🎤 Listen to see how to turn it on.', 'neutral')
         // On iPhone, "service-not-allowed" usually means Dictation is turned off in Settings.
         this.hooks.micBlocked?.(e.error === 'service-not-allowed' && IS_IOS ? 'dictation' : 'blocked')
+      }
+      if (e.error === 'aborted' && this.quietForIris) {
+        this.quietForIris = false
+        return
       }
       this.hooks.log('MIC_ERR', e.error)
       if (e.error === 'no-speech' && this.listening) {
