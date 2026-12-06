@@ -8,14 +8,7 @@ import { StartDeviceLink } from './Devices'
 import { TERMS_VERSION } from '../lib/legal'
 import { KEYS, local } from '../lib/storage'
 import { Notice } from './ui/Notice'
-import { SUBJECTS } from '../lib/subjects'
 
-/** "five languages": counted from the course, so it stays right when languages are added or taken out. */
-const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
-const languageCount = () => {
-  const n = SUBJECTS.filter((s) => s.language).length
-  return `${NUMBER_WORDS[n] ?? n} language${n === 1 ? '' : 's'}`
-}
 import { PasswordField } from './ui/PasswordField'
 import { checkPassword, missingSentence, passwordErrorText } from '../lib/password'
 import { deviceCanUnlockPasskeys, passkeyWords } from '../lib/passkeyWords'
@@ -120,7 +113,7 @@ export default function Auth() {
       <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-3xl shadow-md">⭐</div>
       <h1 className="font-kids text-3xl font-bold">Language Stars</h1>
       <p className="mt-1 text-sm text-slate-600">
-        {mode === 'signin' ? `Sign in to practice reading, spelling and ${languageCount()}.` : mode === 'signup' ? 'Create your account.' : 'Reset your password.'}
+        {mode === 'signin' ? 'Sign in' : mode === 'signup' ? 'Create your account.' : 'Reset your password.'}
       </p>
 
       {mode === 'signup' && (
@@ -152,7 +145,7 @@ export default function Auth() {
           )}
           <div className="mt-6 flex items-center gap-3 text-xs text-slate-400">
             <span className="h-px flex-1 bg-slate-200" />
-            or use your email and password
+            or
             <span className="h-px flex-1 bg-slate-200" />
           </div>
         </>
@@ -180,27 +173,29 @@ export default function Auth() {
         <button className={`${mode === 'signin' && faceIdFirst ? 'btn-secondary' : 'btn-primary'} w-full`} disabled={busy}>
           {busy ? 'Please wait…' : mode === 'signin' ? 'Sign in' : mode === 'signup' ? 'Create account' : 'Send reset link'}
         </button>
-        {mode === 'signin' && (
-          <button type="button" className="btn-secondary w-full" disabled={busy || linkSent} onClick={() => void emailLink()}>
-            {linkSent ? 'Sign-in link sent ✓' : '✉️ No password? Email me a sign-in link'}
-          </button>
-        )}
       </form>
 
-      <div className="mt-6 flex justify-between text-sm">
-        {mode === 'signin' ? (
-          <>
-            <button type="button" className="link" onClick={() => setMode('start')}>New? Try it now</button>
-            <button type="button" className="link" onClick={() => setMode('signup')}>Create account</button>
+      {mode === 'signin' ? (
+        <>
+          <div className="mt-4 flex justify-between text-sm">
+            <button type="button" className="link" disabled={busy || linkSent} onClick={() => void emailLink()}>{linkSent ? 'Link sent ✓' : 'Email me a link instead'}</button>
             <button type="button" className="link" onClick={() => setMode('reset')}>Forgot password?</button>
-          </>
-        ) : (
+          </div>
+          <p className="mt-8 text-center text-sm text-slate-600">New here? <button type="button" className="link" onClick={() => setMode('start')}>Start without an account</button></p>
+          <details className="mt-6 text-sm text-slate-600">
+            <summary className="cursor-pointer text-center text-xs font-semibold text-slate-500">More options</summary>
+            <div className="mt-2">
+              <button type="button" className="btn-secondary w-full" onClick={() => setMode('signup')}>Create account</button>
+              <StartDeviceLink />
+              <InstallApp />
+            </div>
+          </details>
+        </>
+      ) : (
+        <div className="mt-6 text-sm">
           <button type="button" className="link" onClick={() => setMode('signin')}>Back to sign in</button>
-        )}
-      </div>
-
-      {mode === 'signin' && <StartDeviceLink />}
-      {mode === 'signin' && <InstallApp />}
+        </div>
+      )}
 
       {/* System use notification (NIST 800-53 AC-8). */}
       <p className="mt-10 text-center text-[11px] leading-relaxed text-slate-500">

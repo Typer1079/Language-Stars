@@ -12,6 +12,15 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.19.1',
+    date: '2026-12-06',
+    title: 'One name, one button',
+    items: [
+      '✨ Starting is simpler: type the learner’s name and tap Start. Reading, ages 5–6, can be changed on the learner’s card.',
+      '🔑 Sign in is simpler: a passkey, or email and password, with “Email me a link instead”. Creating an account with a password, linking a learner’s device and installing the app are under More options.',
+    ],
+  },
+  {
     version: '1.19.0',
     date: '2026-12-06',
     title: 'Try it now, safety checklist, and words that come back',

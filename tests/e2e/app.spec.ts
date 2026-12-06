@@ -186,6 +186,7 @@ test('Spelling Bee: the word can be typed instead of spoken', async ({ page }) =
 test('sign-up lists the password requirements and checks them before sending', async ({ page }) => {
   const state = await mockSupabase(page)
   await page.goto('./')
+  await page.getByText('More options').click()
   await page.getByRole('button', { name: 'Create account' }).click()
   await page.fill('#email', 'new@example.com')
   const rules = page.getByRole('list', { name: 'Password requirements' })
@@ -989,6 +990,7 @@ test('Chrome / Edge: Install opens the browser’s own install dialog (sign-in p
     }
   })
   await page.goto('./')
+  await page.getByText('More options').click()
   const fire = (outcome: string) => page.evaluate((o) => (window as unknown as { __fireInstall: (o: string) => void }).__fireInstall(o), outcome)
   await expect(page.getByRole('button', { name: 'How?' })).toBeVisible()
   await fire('dismissed')
@@ -1014,6 +1016,7 @@ test('iPhone (iOS 26 Safari): “Show me” points at the ⋯ button and lists t
   await page.addInitScript(FAKE_SPEECH)
   await mockSupabase(page)
   await page.goto('./')
+  await page.getByText('More options').click()
   await page.getByRole('button', { name: 'Show me' }).click()
   const guide = page.getByRole('dialog', { name: /Home Screen/ })
   await expect(guide).toContainText('Tap ⋯ at the bottom right of Safari')
@@ -1414,23 +1417,23 @@ test('on-device listening checks the recording against the answer: a misspelled 
   await expect.poll(() => state.learners[0].lifetime_stars, { timeout: 8000 }).toBeGreaterThan(20)
 })
 
-test('Try it now: a new device plays a first round as a guest, then saves it with an email from the safety card', async ({ page }) => {
+test('a new device: type the learner’s name, tap Start, play as a guest, then save it with an email from the safety card', async ({ page }) => {
   const state = await mockSupabase(page, { newDevice: true, terms: '' })
   await page.goto('./')
   const tryNow = page.getByTestId('try-now')
   await expect(tryNow).toBeVisible()
+  // One field and one button.
+  await expect(tryNow.getByRole('textbox')).toHaveCount(1)
+  await expect(tryNow.getByRole('checkbox')).toHaveCount(0)
+  await tryNow.getByRole('button', { name: 'Start' }).click()
+  await expect(tryNow.getByRole('alert')).toContainText('Type the learner’s first name')
   await page.getByLabel('Learner’s first name').fill('Olivia')
-  await tryNow.getByRole('button', { name: 'Reading' }).click()
-  await tryNow.getByRole('button', { name: '7–8' }).click()
-  // The Terms box must be ticked first.
-  await tryNow.getByRole('button', { name: 'Start the first round' }).click()
-  await expect(tryNow.getByText('Tick the box')).toBeVisible()
-  await tryNow.getByRole('checkbox').check()
-  await tryNow.getByRole('button', { name: 'Start the first round' }).click()
+  await expect(tryNow).toContainText('By starting, you confirm you’re 18 or older')
+  await page.keyboard.press('Enter')
   // Straight into practice: no email, no password, no confirm step.
   await expect(page.getByText(/Word 1 of 10/)).toBeVisible({ timeout: 10000 })
   expect(state.learners).toHaveLength(1)
-  expect(state.learners[0]).toMatchObject({ display_name: 'Olivia', kind: 'child', age_group: '7-8', mode: 'reading' })
+  expect(state.learners[0]).toMatchObject({ display_name: 'Olivia', kind: 'child', age_group: '5-6', mode: 'reading' })
   expect(state.rpcCalls.find((c) => c.name === 'accept_terms')?.body).toMatchObject({ is_adult: true, is_guardian: true })
   // Back on Who's learning?: the safety card, starting with saving the progress.
   await page.getByTitle('Switch learner').click()
@@ -1449,10 +1452,10 @@ test('a device that signed in before opens on Sign in, which can email a sign-in
   await page.goto('./')
   await expect(page.getByTestId('try-now')).toHaveCount(0)
   await page.fill('#email', 'parent@example.com')
-  await page.getByRole('button', { name: /Email me a sign-in link/ }).click()
+  await page.getByRole('button', { name: 'Email me a link instead' }).click()
   await expect(page.getByText('a sign-in link is on its way')).toBeVisible()
   expect(state.rpcCalls.find((c) => c.name === 'otp')?.body).toMatchObject({ email: 'parent@example.com', create_user: false })
-  await page.getByRole('button', { name: 'New? Try it now' }).click()
+  await page.getByRole('button', { name: 'Start without an account' }).click()
   await expect(page.getByTestId('try-now')).toBeVisible()
 })
 

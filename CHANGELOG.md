@@ -2,6 +2,17 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.19.1 — 2026-12-06
+No database update.
+- `TryNow` is one field and one button: the learner's first name, then Start (Reading, 5–6, kind child;
+  change on the card). The Terms tick became a line under the button ("By starting, you confirm you're
+  18 or older and this learner's parent or guardian, and agree to…"), recorded with `accept_terms`
+  as before. "Have an account? Sign in" at the bottom.
+- Sign in: subtitle "Sign in"; passkey, or email + password; one row with "Email me a link instead" and
+  "Forgot password?"; "New here? Start without an account"; Create account, link a learner's device and
+  Install under a closed **More options**.
+- Tests updated for the new screens (one field, no checkbox, More options).
+
 ## 1.19.0 — 2026-12-06
 **Database update 023** (`supabase/migrations/023_guests_review_and_emails.sql`). Redeploy the
 `inactivity-notices` function (now two files) for the tips and guest clean-up.
