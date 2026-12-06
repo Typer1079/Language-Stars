@@ -12,6 +12,18 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.19.0',
+    date: '2026-12-06',
+    title: 'Try it now, safety checklist, and words that come back',
+    items: [
+      '🚀 Try it now: a new phone or computer starts with a name, a subject and an age, and the first round begins. No email, password or confirm step first.',
+      '🛡️ Keep your stars safe: after trying it, a checklist on Who’s learning? saves the progress with your email, then adds Face ID, a backup code app, and a lock for kids’ profiles.',
+      '✉️ No password? The sign-in page can email you a sign-in link.',
+      '🔁 Reading: words learned at earlier levels come back for review (after 1, 3, 7, 14 and 30 days), marked “Remember this one?”. A missed one comes back sooner.',
+      '📬 Tips by email: a short note with the next step (round 2, a level that’s close, keeping stars safe). At most one every 2 days; turn them off in Account or from any tip.',
+    ],
+  },
+  {
     version: '1.18.0',
     date: '2026-12-05',
     title: 'Iris listens for the answer itself',

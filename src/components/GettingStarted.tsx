@@ -56,7 +56,7 @@ export function GettingStarted({ account, learners, onAddLearner, onPlay }: {
     { id: 'account', icon: '✉️', title: 'Create your account', text: 'Done: your email is confirmed and you’re signed in.', done: true },
     ...(passkeys === null ? [] : [{
       id: 'passkey' as const, icon: '🔑', title: 'Save a passkey', optional: true, done: Boolean(passkeys),
-      text: `Do this first: sign in with ${W.how} instead of a password from now on. Kids’ profiles need it (or a code) to open, so it saves a step when you add your learners next.`,
+      text: `Do this first: sign in with ${W.how} instead of a password from now on. It’s also what locks kids’ profiles so only you can open them (Account › Kids’ profiles).`,
       action: <button type="button" className="btn-primary btn-sm" disabled={busy || passkeys === undefined} onClick={() => void savePasskey()}>{busy ? `Waiting for ${W.unlock}…` : 'Save a passkey'}</button>,
     }]),
     {

@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest'
+import { safetySteps } from './safety'
+import { NEXT_STEPS, nextStepMessage } from '../../supabase/functions/inactivity-notices/nextSteps'
+
+describe('safety checklist', () => {
+  it('a guest who has played has 1 of 5 done; saving, Face ID, a code app and locking tick the rest', () => {
+    const s = safetySteps({ played: true, guest: true, passkeys: 0, totp: false, webauthn: false, kidsLocked: false })
+    expect(Object.values(s).filter(Boolean)).toHaveLength(1)
+    expect(safetySteps({ played: true, guest: false, passkeys: 1, totp: true, webauthn: false, kidsLocked: true })).toEqual({ played: true, email: true, passkey: true, code: true, lock: true })
+  })
+})
+
+describe('next-step emails', () => {
+  const base = { user_id: 'u', email: 'parent@example.com', learner: 'olivia', detail: 2, token: 'tok' }
+  it('every step has a subject, a link to the app and an unsubscribe link', () => {
+    for (const step of NEXT_STEPS) {
+      const m = nextStepMessage({ ...base, step }, 'https://example.com/app')
+      expect(m.subject.length).toBeGreaterThan(5)
+      expect(m.text).toContain('https://example.com/app/')
+      expect(m.text).toContain('https://example.com/app/?unsubscribe=tok')
+      expect(m.text).not.toMatch(/undefined|null/)
+    }
+  })
+  it('names the learner, and counts words to the next level', () => {
+    expect(nextStepMessage({ ...base, step: 'level_close' }, 'https://x.y/').subject).toBe('Olivia is 2 words from the next level')
+    expect(nextStepMessage({ ...base, step: 'level_close', detail: 1 }, 'https://x.y/').subject).toBe('Olivia is 1 word from the next level')
+    expect(nextStepMessage({ ...base, step: 'round2', learner: null }, 'https://x.y/').subject).toBe('Your learner is ready for round 2')
+  })
+})

@@ -183,6 +183,8 @@ Run each file once, in order, in Supabase → SQL Editor. All are safe to run ag
 | 014 | `learner_subjects`: one row per learner per subject (kept in sync with the level columns) |
 | 015 | `subjects` list; the app saves levels to `learner_subjects` (copied back to the old columns) |
 | 016 | paid plans (`account_plans`), inactivity reminder emails, paying accounts never paused |
+| 017–022 | more languages, language ranks, level-save fix, quests and badges, family goals, feedback and email alerts |
+| 023 | "Try it now" guests, kids' profiles locked from the safety checklist, words that come back for review, emails to families (Admin › Email, next-step tips) |
 
 ## Inactivity reminders and paid plans
 - **Free accounts:** a reminder email at 60 days without activity and another at 83 days; paused at 90
@@ -210,6 +212,22 @@ Run each file once, in order, in Supabase → SQL Editor. All are safe to run ag
    $$);
    ```
    The function also pauses free accounts that reached 90 days, so it replaces the older `archive-inactive` job.
+   Since update 023 it also sends the next-step tips (through the Resend key saved in Admin › Email alerts)
+   and removes guest accounts that were never saved after 30 days. The function has two files,
+   `index.ts` and `nextSteps.ts`: the CLI deploys both; in the dashboard editor, add both.
+
+## Try it now (guests) and the safety checklist (update 023)
+- A new device opens on **Try it now**: a first name, a subject and an age, one tick for the Terms, and the
+  first round starts. It's an anonymous sign-in marked as a guest, with one learner. Supabase →
+  Authentication → Sign In / Providers → **Allow anonymous sign-ins** must be on (it already is if learner
+  devices are linked). Consider turning on CAPTCHA there too, since anyone can start a guest.
+- Back on Who's learning?, the **Keep Olivia's stars safe** card: save with your email (the same
+  account, nothing is copied; later sign-ins use **Email me a sign-in link**), add Face ID or a passkey,
+  a backup code app, and lock kids' profiles.
+- Kids' profiles: accounts from before 023 keep needing two-step, as before. New accounts can use them
+  right away until the parent locks them (card or Account); unlocking again needs two-step. Admin,
+  linking a device and deleting an account with kids always need two-step.
+- A device that has signed in to an account before opens on Sign in instead.
 
 ## Adding a subject
 1. Database: add a row to `subjects` (for example `insert into subjects (id, label) values ('french', 'French')`).

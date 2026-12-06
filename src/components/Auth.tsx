@@ -19,12 +19,15 @@ const languageCount = () => {
 import { PasswordField } from './ui/PasswordField'
 import { checkPassword, missingSentence, passwordErrorText } from '../lib/password'
 import { deviceCanUnlockPasskeys, passkeyWords } from '../lib/passkeyWords'
+import TryNow from './TryNow'
 
-type Mode = 'signin' | 'signup' | 'reset'
+type Mode = 'start' | 'signin' | 'signup' | 'reset'
 
 
 export default function Auth() {
-  const [mode, setMode] = useState<Mode>('signin')
+  // New on this device: open on "Try it now". Signed in here before: open on Sign in.
+  const [mode, setMode] = useState<Mode>(() => (local.get(KEYS.returning) || faceIdOnDevice() ? 'signin' : 'start'))
+  const [linkSent, setLinkSent] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [password2, setPassword2] = useState('')
@@ -88,6 +91,21 @@ export default function Auth() {
       setBusy(false)
     }
   }
+
+  /** For accounts saved from "Try it now" (no password): a sign-in link by email. */
+  async function emailLink() {
+    const to = email.trim()
+    if (!to) return setMessage({ kind: 'error', text: 'Type your email first.' })
+    setBusy(true)
+    setMessage(null)
+    await supabase.auth.signInWithOtp({ email: to, options: { shouldCreateUser: false, emailRedirectTo: redirectTo } })
+    setBusy(false)
+    setLinkSent(true)
+    // Same message either way, so the form never reveals which emails have accounts.
+    setMessage({ kind: 'info', text: `If ${to} has an account, a sign-in link is on its way. Open it on this device.` })
+  }
+
+  if (mode === 'start') return <TryNow onSignIn={() => setMode('signin')} />
 
   if (signedUp) {
     return (
@@ -162,11 +180,17 @@ export default function Auth() {
         <button className={`${mode === 'signin' && faceIdFirst ? 'btn-secondary' : 'btn-primary'} w-full`} disabled={busy}>
           {busy ? 'Please wait…' : mode === 'signin' ? 'Sign in' : mode === 'signup' ? 'Create account' : 'Send reset link'}
         </button>
+        {mode === 'signin' && (
+          <button type="button" className="btn-secondary w-full" disabled={busy || linkSent} onClick={() => void emailLink()}>
+            {linkSent ? 'Sign-in link sent ✓' : '✉️ No password? Email me a sign-in link'}
+          </button>
+        )}
       </form>
 
       <div className="mt-6 flex justify-between text-sm">
         {mode === 'signin' ? (
           <>
+            <button type="button" className="link" onClick={() => setMode('start')}>New? Try it now</button>
             <button type="button" className="link" onClick={() => setMode('signup')}>Create account</button>
             <button type="button" className="link" onClick={() => setMode('reset')}>Forgot password?</button>
           </>

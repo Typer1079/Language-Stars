@@ -9,11 +9,13 @@ const BASE_COLUMNS =
 // working without that feature instead of failing: 006 adds avatars, 008 adds the Spelling Bee.
 // 014 adds learner_subjects (levels as rows), read here as an embedded list. 020 adds rewards
 // (quests, badges, streaks): without it they still show but aren't paid out or remembered.
+// 023 adds review (words that come back): without it, earlier words just don't return.
 const OPTIONAL: Record<string, string[]> = {
   avatar: ['avatar'],
   spelling: ['spelling_level', 'spelling_best'],
   levels: ['learner_subjects(subject, level, best)'],
   rewards: ['rewards'],
+  review: ['review'],
 }
 const missing = new Set<string>()
 // Set when saving to learner_subjects isn't possible yet (before database update 015): levels are
@@ -349,6 +351,30 @@ export interface AccountStatus {
   /** This sign-in is a learner's linked phone or tablet. */
   device?: boolean
   learner_id?: string | null
+  /** Started with "Try it now" and not saved with an email yet (update 023). */
+  guest?: boolean
+  /** Kids' profiles need two-step or Face ID (update 023; older accounts are always locked). */
+  kids_locked?: boolean
+  /** Next-step tips by email (update 023). */
+  next_step_emails?: boolean
+}
+
+/** Lock (or unlock) kids' profiles behind two-step. Needs a two-step or Face ID sign-in. */
+export async function setKidsLocked(locked: boolean): Promise<void> {
+  const { error } = await supabase.rpc('set_kids_locked', { locked })
+  if (error) throw new Error(error.message)
+}
+
+/** Next-step tips by email on or off. */
+export async function setNextStepEmails(wanted: boolean): Promise<void> {
+  const { error } = await supabase.rpc('set_next_step_emails', { wanted })
+  if (error) throw new Error(error.message)
+}
+
+/** The unsubscribe link in a tips email (works signed out). */
+export async function unsubscribeEmails(token: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc('unsubscribe_emails', { token })
+  return !error && data === true
 }
 
 /** null = the database doesn't have update 009 yet (nothing to enforce). */
@@ -461,4 +487,43 @@ export async function setFamilyGoal(title: string | null, target = 0): Promise<F
   const { data, error } = await supabase.rpc('set_family_goal', { goal_title: title, goal_target: target })
   if (error) throw new Error(dbMessage(error))
   return (data as FamilyGoal | null) ?? null
+}
+
+// ---- Emails to families (database update 023) -------------------------------------------------
+
+export interface SentEmail {
+  id: string
+  user_id: string | null
+  email: string
+  kind: 'admin' | 'next_step'
+  step: string | null
+  subject: string
+  body: string
+  sent_at: string
+  /** Resend's answer (200 = accepted); null while waiting or if unknown. */
+  status: number | null
+  error: string | null
+}
+
+/** Admin: email one account. Replies go to the admin's own address. */
+export async function adminSendEmail(target: string, subject: string, body: string): Promise<string> {
+  const { data, error } = await supabase.rpc('admin_send_email', { target, subject, body })
+  if (error) throw new Error(error.message)
+  return data as string
+}
+
+/** Admin: emails sent to one account (or everyone), newest first. */
+export async function adminSentEmails(target: string | null = null, days = 90): Promise<SentEmail[]> {
+  const { data, error } = await supabase.rpc('admin_sent_emails', { target, days })
+  if (error) throw new Error(error.message)
+  return (data as SentEmail[] | null) ?? []
+}
+
+/** Admin: how many of each next-step email went out, and how many families turned tips off. */
+export async function adminNextStepStats(): Promise<{ steps: Record<string, { sent: number; last: string }>; unsubscribed: number }> {
+  const { data, error } = await supabase.rpc('admin_next_step_stats')
+  if (error) throw new Error(error.message)
+  const raw = (data ?? {}) as Record<string, unknown>
+  const { _unsubscribed, ...steps } = raw
+  return { steps: steps as Record<string, { sent: number; last: string }>, unsubscribed: Number(_unsubscribed ?? 0) }
 }

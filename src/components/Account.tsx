@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { downloadText } from '../lib/download'
-import { dbMessage, deleteLearner, deleteMyAccount, listAudit, type AuditEntry } from '../lib/learnersApi'
+import { dbMessage, deleteLearner, deleteMyAccount, listAudit, setKidsLocked, setNextStepEmails, type AuditEntry } from '../lib/learnersApi'
 import { irisVoiceName, languageVoice, setLanguageVoice, type LanguageVoice } from '../lib/speech'
 import { supabase } from '../lib/supabase'
 import { SignInMethods } from './FaceId'
@@ -23,6 +23,58 @@ interface Props {
   signedInWith: string[]
   onVerify: () => void
   onChanged: () => void
+  /** Kids' profiles need two-step (update 023). */
+  kidsLocked?: boolean
+  onKidsLocked?: (locked: boolean) => void
+  /** Next-step tips by email (update 023). */
+  nextStepEmails?: boolean
+  onNextStepEmails?: (on: boolean) => void
+}
+
+/** Lock kids' profiles, and tips by email. */
+function SafetyAndEmails(p: Props) {
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  const lock = async (locked: boolean) => {
+    setBusy(true)
+    setMsg('')
+    try {
+      await setKidsLocked(locked)
+      p.onKidsLocked?.(locked)
+      setMsg(locked ? 'Kids’ profiles are locked: they open after Face ID or your two-step code.' : 'Kids’ profiles are unlocked.')
+    } catch (err) {
+      const m = err instanceof Error ? err.message : ''
+      setMsg(/two-step|Face ID/i.test(m) ? 'Confirm it’s you with Face ID or your two-step code first (above), then try again.' : /set_kids_locked/.test(m) ? 'This needs database update 023.' : 'Couldn’t change it. Try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const tips = async (on: boolean) => {
+    setBusy(true)
+    setMsg('')
+    try {
+      await setNextStepEmails(on)
+      p.onNextStepEmails?.(on)
+    } catch {
+      setMsg('Couldn’t change it. Try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section className="card space-y-3" data-testid="account-safety">
+      <h2 className="font-semibold">🛡️ Kids’ profiles and emails</h2>
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-sm text-slate-600"><b className="text-slate-900">Lock kids’ profiles.</b> {p.kidsLocked ? 'On: kids’ profiles open only after Face ID or your two-step code.' : 'Off: anyone signed in to this account can open them. Turn on once Face ID or a code app is set up.'}</p>
+        <button type="button" className={p.kidsLocked ? 'btn-secondary btn-sm' : 'btn-primary btn-sm'} disabled={busy} onClick={() => void lock(!p.kidsLocked)}>{p.kidsLocked ? 'Unlock' : 'Lock'}</button>
+      </div>
+      <label className="flex items-start gap-2.5 text-sm text-slate-700">
+        <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-indigo-600" checked={p.nextStepEmails ?? true} disabled={busy} onChange={(e) => void tips(e.target.checked)} />
+        <span><b className="text-slate-900">Tips by email</b>: what to try next, and a nudge when a learner is close to a level. At most one every 2 days. Account and safety notices always come.</span>
+      </label>
+      {msg && <p role="status" className="text-sm text-indigo-900">{msg}</p>}
+    </section>
+  )
 }
 
 function describe(e: AuditEntry, names: Map<string, string>): string {
@@ -121,6 +173,8 @@ export default function Account(p: Props) {
       {message && <Notice tone="info">{message}</Notice>}
 
       <SignInMethods verified={p.verified} signedInWith={p.signedInWith} onAddApp={() => p.onEnrollMfa('totp')} onSetUp={() => p.onEnrollMfa('choose')} onVerify={p.onVerify} onChanged={p.onChanged} />
+
+      <SafetyAndEmails {...p} />
 
       <AppearanceSection />
 

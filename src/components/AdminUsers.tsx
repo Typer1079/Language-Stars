@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { adminAccountAction, adminSetPlan, adminUsers, dbMessage, type AdminUser } from '../lib/learnersApi'
 import { TERMS_VERSION } from '../lib/legal'
 import { Notice } from './ui/Notice'
+import { EmailComposer } from './AdminEmail'
 import { formatDate } from '../lib/format'
 import { subject } from '../lib/subjects'
 
@@ -19,6 +20,7 @@ export function AdminUsers() {
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
+  const [emailTo, setEmailTo] = useState<AdminUser | null>(null)
 
   const load = () => adminUsers().then((u) => { setUsers(u); setError('') }).catch((e) => setError(/authoriz/i.test(String(e?.message)) ? 'Not allowed: admin with a two-step / Face ID sign-in only.' : /admin_users/.test(String(e?.message)) ? 'Run database update 009 to see accounts here.' : dbMessage(e)))
   useEffect(() => { void load() }, [])
@@ -91,6 +93,7 @@ export function AdminUsers() {
                 <div className="text-[11px] text-slate-500">Joined {when(u.created_at)} · last sign-in {when(u.last_sign_in_at)} · last active {when(u.last_active)}</div>
                 {u.archive_reason && <div className="text-[11px] text-rose-700">Reason: {u.archive_reason}</div>}
               </div>
+              {u.email && !u.is_admin && <button type="button" className="pill pill-indigo shrink-0 text-xs font-bold" onClick={() => setEmailTo(u)}>✉️ Email</button>}
               {!u.is_admin && (
                 <div className="flex shrink-0 gap-1.5 text-xs font-bold">
                   {!u.archived_at && <button type="button" className="pill pill-slate" onClick={() => setConfirm({ user: u, action: 'sign_out' })}>🚪 Sign out</button>}
@@ -115,6 +118,7 @@ export function AdminUsers() {
         ))}
       </ul>
 
+      {emailTo && <EmailComposer user={emailTo} onClose={() => setEmailTo(null)} />}
       {confirm && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4" role="dialog" aria-modal="true">
           <div className="w-full max-w-md rounded-3xl bg-white p-5 shadow-2xl">

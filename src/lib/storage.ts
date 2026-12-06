@@ -13,6 +13,10 @@ export const KEYS = {
   faceIdOfferDismissed: 'faceid-offer-dismissed',
   stickerPack: (learnerId: string) => `sticker-pack.${learnerId}`,
   reloadedForUpdate: 'reloaded-for-update',
+  /** "Try it now": the learner to make once the guest sign-in is ready. */
+  guestStart: 'guest-start',
+  /** This device has signed in to an account before (opens on Sign in instead of Try it now). */
+  returning: 'returning',
 } as const
 
 const full = (name: string) => STORAGE_PREFIX + name

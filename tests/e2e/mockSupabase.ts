@@ -28,6 +28,7 @@ export interface MockLearner {
   stickers: unknown[]
   avatar?: string | null
   rewards?: Record<string, unknown>
+  review?: Record<string, Record<string, [number, number, number]>>
 }
 
 export interface MockState {
@@ -62,6 +63,17 @@ export interface MockState {
   resends?: number
   /** When the signed-in account was created (default: long ago). */
   accountCreated?: string
+  /** Open the app as a device that never signed in (starts on "Try it now"). */
+  newDevice?: boolean
+  /** Signed in with "Try it now" (anonymous guest), until saved with an email. */
+  guest?: boolean
+  /** Email asked for while saving a guest. */
+  savedEmail?: string
+  /** Kids' profiles need two-step (update 023; default true, like accounts from before it). */
+  kidsLocked?: boolean
+  nextStepEmails?: boolean
+  /** Emails the admin sent (update 023). */
+  sentEmails?: Record<string, unknown>[]
 }
 
 export function learner(over: Partial<MockLearner> & { id: string; display_name: string }): MockLearner {
@@ -73,14 +85,17 @@ export function learner(over: Partial<MockLearner> & { id: string; display_name:
 }
 
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url')
+let guestUser = false
 function jwt(methods: string[]) {
   const now = Math.floor(Date.now() / 1000)
   const amr = methods.map((method) => ({ method, timestamp: now }))
   const aal = methods.includes('totp') ? 'aal2' : 'aal1'
-  return `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: USER_ID, aal, amr, exp: now + 3600, iat: now, role: 'authenticated', email: 'parent@example.com', session_id: 's1' })}.sig`
+  return `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: USER_ID, aal, amr, exp: now + 3600, iat: now, role: 'authenticated', email: guestUser ? '' : 'parent@example.com', is_anonymous: guestUser, user_metadata: guestUser ? { guest: true } : {}, session_id: 's1' })}.sig`
 }
 let accountCreated = '2026-01-01T00:00:00Z'
-const user = () => ({ id: USER_ID, aud: 'authenticated', role: 'authenticated', email: 'parent@example.com', email_confirmed_at: '2026-01-01T00:00:00Z', app_metadata: {}, user_metadata: {}, created_at: accountCreated, factors: [] })
+const user = () => guestUser
+  ? ({ id: USER_ID, aud: 'authenticated', role: 'authenticated', email: '', is_anonymous: true, app_metadata: { provider: 'anonymous' }, user_metadata: { guest: true }, created_at: accountCreated, factors: [] })
+  : ({ id: USER_ID, aud: 'authenticated', role: 'authenticated', email: 'parent@example.com', email_confirmed_at: '2026-01-01T00:00:00Z', app_metadata: {}, user_metadata: {}, created_at: accountCreated, factors: [] })
 const session = (methods: string[]) => ({ access_token: jwt(methods), refresh_token: 'r', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, token_type: 'bearer', user: user() })
 
 /** Strong sign-in (Face ID / passkey), as the database's is_strong_session() sees it. */
@@ -96,6 +111,9 @@ const strong = (route: Route) => {
 
 export async function mockSupabase(page: Page, init: Partial<MockState> = {}): Promise<MockState> {
   accountCreated = init.accountCreated ?? '2026-01-01T00:00:00Z'
+  guestUser = Boolean(init.guest)
+  // Tests sign in like a device that has an account (opens on Sign in), unless they ask for a new device.
+  if (!init.newDevice) await page.addInitScript(() => { try { localStorage.setItem('language-stars.returning', '1') } catch { /* blocked */ } })
   const state: MockState = { learners: [], rounds: [], problems: [], patches: 0, signups: 0, levelUpserts: 0, levelRowsTable: true, subjects: ['reading', 'spanish', 'spelling', 'french', 'portuguese', 'tagalog', 'japanese', 'korean', 'mandarin', 'farsi'], extraLevels: {}, admin: false, rpcCalls: [], users: [], terms: TERMS_VERSION, feedback: [], alerts: { to_email: null, has_key: false, on_signup: true, on_feedback: true, tests: 0 }, ...init }
   await page.route(`${SUPABASE_URL}/**`, async (route) => {
     const req = route.request()
@@ -107,14 +125,23 @@ export async function mockSupabase(page: Page, init: Partial<MockState> = {}): P
     if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } })
 
     if (path === '/auth/v1/resend') { state.resends = (state.resends ?? 0) + 1; return json({}) }
+    if (path === '/auth/v1/signup' && !body?.email) {
+      // signInAnonymously(): "Try it now"
+      guestUser = true
+      state.guest = true
+      state.kidsLocked = false
+      return json(session(['anonymous']))
+    }
     if (path === '/auth/v1/signup') { state.signups += 1; return json({ id: 'new', email: body?.email, identities: [{}] }) }
+    if (path === '/auth/v1/user' && method === 'PUT') { if (body?.email) state.savedEmail = body.email; return json(user()) }
+    if (path === '/auth/v1/otp') { state.rpcCalls.push({ name: 'otp', body }); return json({}) }
     if (path === '/auth/v1/token') return json(session(body?.email === 'admin@example.com' || state.admin ? ['passkey'] : ['password']))
     if (path === '/auth/v1/user') return json(user())
     if (path === '/auth/v1/logout') return route.fulfill({ status: 204 })
     if (path.startsWith('/auth/v1/')) return json({}, 404)
 
     if (path === '/rest/v1/learners') {
-      const visible = (l: MockLearner) => l.kind === 'self' || strong(route)
+      const visible = (l: MockLearner) => l.kind === 'self' || strong(route) || state.kidsLocked === false
       if (method === 'GET') {
         const embed = state.levelRowsTable && (url.searchParams.get('select') ?? '').includes('learner_subjects')
         if (!state.levelRowsTable && (url.searchParams.get('select') ?? '').includes('learner_subjects')) {
@@ -193,7 +220,18 @@ export async function mockSupabase(page: Page, init: Partial<MockState> = {}): P
     if (rpc) {
       state.rpcCalls.push({ name: rpc, body })
       switch (rpc) {
-        case 'my_account_status': return json({ archived: false, terms_version: state.terms })
+        case 'my_account_status': return json({ archived: false, terms_version: state.terms, guest: Boolean(state.guest), kids_locked: state.kidsLocked ?? true, next_step_emails: state.nextStepEmails ?? true })
+        case 'accept_terms': state.terms = body?.version; return json(null)
+        case 'set_kids_locked': state.kidsLocked = Boolean(body?.locked); return json(state.kidsLocked)
+        case 'set_next_step_emails': state.nextStepEmails = Boolean(body?.wanted); return json(state.nextStepEmails)
+        case 'unsubscribe_emails': state.nextStepEmails = false; return json(body?.token === 'tok-1')
+        case 'admin_send_email': {
+          const u = state.users.find((x) => x.id === body?.target)
+          state.sentEmails = [{ id: `e${(state.sentEmails ?? []).length}`, user_id: body?.target, email: u?.email ?? '', kind: 'admin', step: null, subject: body?.subject, body: body?.body, sent_at: new Date().toISOString(), status: 200, error: null }, ...(state.sentEmails ?? [])]
+          return json('e')
+        }
+        case 'admin_sent_emails': return json((state.sentEmails ?? []).filter((e) => !body?.target || e.user_id === body.target))
+        case 'admin_next_step_stats': return json({ welcome: { sent: 3, last: '2026-12-01' }, _unsubscribed: 1 })
         case 'is_admin': return json(state.admin)
         case 'my_ranks': return json({})
         case 'leaderboard': return json({ metric: body?.metric, total: 0, me: null, top: [] })

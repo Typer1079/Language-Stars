@@ -2,6 +2,43 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.19.0 — 2026-12-06
+**Database update 023** (`supabase/migrations/023_guests_review_and_emails.sql`). Redeploy the
+`inactivity-notices` function (now two files) for the tips and guest clean-up.
+- **Try it now (guests).** New devices open on `TryNow`: first name, subject, age, one tick (18+,
+  guardian, Terms) → `signInAnonymously({ data: { guest: true } })`; the app accepts the Terms
+  (`pendingTerms` with email `guest`), makes the learner after the first list load and opens practice.
+  Devices that signed in before (`language-stars.returning`) open on Sign in. Guests: one learner
+  (trigger), no idle sign-out, no Account or Import, a warning before signing out.
+  Database: `is_guest_session()` (anonymous + `user_metadata.guest` + not a linked device),
+  `is_device_session()`; learner policies now block linked devices instead of every anonymous sign-in;
+  `accept_terms` allows guests; `my_account_status` returns `guest`, `kids_locked`, `next_step_emails`;
+  `cleanup_guests()` removes unsaved guests after 30 days.
+- **Saving a guest:** `auth.updateUser({ email })` on the anonymous user (same id, nothing copied);
+  Sign in gains **Email me a sign-in link** (`signInWithOtp`, `shouldCreateUser: false`).
+- **Safety checklist** (`SafetyCard`, for accounts that started as guests): tried a round, saved with
+  email, Face ID / passkey, backup code app, lock kids' profiles. Remind me later = 3 days.
+- **Kids' lock.** `is_strong_session()` now means "two-step, or kids not locked" (new
+  `account_settings.kids_locked`); the old meaning is `is_two_step_session()`, still required by
+  `is_admin`, `create_pairing_code` and `delete_my_account`. Every account that existed before 023 is
+  set to locked once, so nothing changes for them. `set_kids_locked` needs a two-step sign-in both ways.
+  Account › Kids' profiles and emails has the switch.
+- **Reading review** (`src/lib/review.ts`, `learners.review`): a word learned without help comes
+  back after 1, 3, 7, 14, 30 days, then every 60; missed or helped = back the same day. Up to 2 due
+  words from lower levels take spots 4 and 8 of a round (tag "Remember this one? Level N"); they earn
+  a star but don't count for or against the level, like bonus words. Learners from before get their
+  last 5 passed levels' words once, spread over a week (`seedReview`). Max 900 words remembered.
+- **Admin › Accounts › ✉️ Email** (`admin_send_email`): templates, preview, send, history per account;
+  replies go to the admin; 30 an hour. Sent through `private.send_family_email` (pg_net + the Resend
+  key in Email alerts) and kept in `sent_emails` with Resend's answer.
+- **Next-step tips** (`next_step_due`, `send_next_step`, `nextSteps.ts`): welcome, round 2 (one round,
+  a day ago), safety (day 3, two-step or lock missing), 1–3 words from the next Reading level (no
+  practice for 2 days), add a learner (day 7, one learner, 3+ rounds), come back (14–45 days). One per
+  step, at most one every 2 days, accounts made after 023 only, unsubscribe link in each
+  (`?unsubscribe=<token>`) and in Account. Admin › 📬 Emails shows counts and the last 30 days.
+- Tests: review schedule and rounds, safety steps, email wording; browser tests for Try it now,
+  the sign-in link, review words, admin email, unsubscribe + Account switches.
+
 ## 1.18.0 — 2026-12-05
 No database update.
 - **On-device listening checks the answer itself.** When Whisper's transcription doesn't match, the

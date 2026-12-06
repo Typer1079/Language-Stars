@@ -5,6 +5,7 @@ import { AdminLeaderboards } from './Ranks'
 import { AdminUsers } from './AdminUsers'
 import { AdminProblems } from './AdminProblems'
 import { AdminEmailAlerts, AdminFeedback } from './AdminFeedback'
+import { AdminEmails } from './AdminEmail'
 import { Notice } from './ui/Notice'
 import { PageHeader } from './ui/PageHeader'
 import { formatTime } from '../lib/format'
@@ -25,6 +26,7 @@ const SECTIONS = [
   { id: 'sec-problems', label: '🛠️ Problems' },
   { id: 'sec-feedback', label: '💬 Feedback' },
   { id: 'sec-alerts', label: '✉️ Email alerts' },
+  { id: 'sec-emails', label: '📬 Emails' },
   { id: 'sec-accounts', label: '👥 Accounts' },
   { id: 'sec-ranks', label: '🏆 Leaderboards' },
   { id: 'sec-levels', label: '🎚️ Levels' },
@@ -147,6 +149,8 @@ export default function Admin({ onBack }: { onBack: () => void }) {
           <div id="sec-feedback"><AdminFeedback /></div>
 
           <div id="sec-alerts"><AdminEmailAlerts /></div>
+
+          <div id="sec-emails"><AdminEmails /></div>
 
           <div id="sec-accounts"><AdminUsers /></div>
 

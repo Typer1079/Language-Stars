@@ -6,7 +6,9 @@ import Auth, { NewPassword } from './components/Auth'
 import LearnerPicker from './components/LearnerPicker'
 import { MfaChallenge, MfaEnroll } from './components/Mfa'
 import Practice, { type SaveStatus } from './components/Practice'
-import { acceptTerms, reactivateAfterInactivity, unlinkDevice, checkIsAdmin, createLearner, dbMessage, listLearners, myAccountStatus, saveLearner } from './lib/learnersApi'
+import { acceptTerms, reactivateAfterInactivity, unlinkDevice, checkIsAdmin, createLearner, dbMessage, listLearners, myAccountStatus, saveLearner, unsubscribeEmails } from './lib/learnersApi'
+import type { GuestStart } from './components/TryNow'
+import { newLearnerDraft } from './lib/types'
 import { AcceptTerms } from './components/Legal'
 import { Revalidate, DeviceHome } from './components/Revalidate'
 import { LinkThisDevice } from './components/Devices'
@@ -33,6 +35,8 @@ export default function App() {
   const [learners, setLearners] = useState<Learner[]>([])
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState('')
+  // How many times the learner list has finished loading (a guest's learner is made after the first).
+  const [loads, setLoads] = useState(0)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved')
   const [notice, setNotice] = useState('')
@@ -46,6 +50,11 @@ export default function App() {
   const [device, setDevice] = useState<{ learnerId: string | null } | null>(null)
   // Archived after 90 days without activity: must re-verify before anything loads.
   const [inactive, setInactive] = useState(false)
+  // Started with "Try it now" and not saved with an email yet.
+  const [guest, setGuest] = useState(false)
+  // Kids' profiles need two-step (accounts from before update 023 always; new ones once locked).
+  const [kidsLocked, setKidsLockedState] = useState(true)
+  const [nextStepEmails, setNextStepEmailsState] = useState(true)
 
   const pending = useRef(new Map<string, Learner>())
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -96,6 +105,7 @@ export default function App() {
       setLoadError(dbMessage(err))
     } finally {
       setLoading(false)
+      setLoads((n) => n + 1)
     }
   }, [])
 
@@ -126,6 +136,9 @@ export default function App() {
       const st = await myAccountStatus()
       if (!live) return
       if (!st) return setTermsOk(true) // database update 009 not run yet: nothing to check
+      setGuest(Boolean(st.guest))
+      setKidsLockedState(st.kids_locked ?? true)
+      setNextStepEmailsState(st.next_step_emails ?? true)
       if (st.device) {
         if (st.archived) {
           setNotice('This device’s family account isn’t active right now. Ask your parent.')
@@ -152,7 +165,7 @@ export default function App() {
       // Agreed while creating the account (before the email was confirmed): record it now.
       try {
         const pendingTerms = local.getJson<{ email: string; version: string; adult: boolean; guardian: boolean }>(KEYS.pendingTerms)
-        if (pendingTerms && pendingTerms.email === statusEmail && pendingTerms.version === TERMS_VERSION && pendingTerms.adult) {
+        if (pendingTerms && pendingTerms.email === (st.guest ? 'guest' : statusEmail) && pendingTerms.version === TERMS_VERSION && pendingTerms.adult) {
           await acceptTerms(TERMS_VERSION, true, pendingTerms.guardian)
           local.remove(KEYS.pendingTerms)
           if (live) setTermsOk(true)
@@ -163,6 +176,48 @@ export default function App() {
     })()
     return () => { live = false }
   }, [statusToken, statusEmail, refresh])
+
+  // This device has an account: next time, open on Sign in instead of "Try it now".
+  const isPermanent = Boolean(session && !session.user.is_anonymous)
+  useEffect(() => { if (isPermanent) local.set(KEYS.returning, '1') }, [isPermanent])
+
+  // The unsubscribe link in a tips email: ?unsubscribe=<token> (works signed in or out).
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    const token = url.searchParams.get('unsubscribe')
+    if (!token) return
+    url.searchParams.delete('unsubscribe')
+    window.history.replaceState(null, '', url.toString())
+    void unsubscribeEmails(token).then((ok) => setNotice(ok ? 'You won’t get tips by email any more. (Account › Emails turns them back on.)' : 'That unsubscribe link didn’t work. Turn tips off in Account › Emails instead.'))
+  }, [])
+
+  // "Try it now": once the guest sign-in has accepted the Terms, make the learner and open the first round.
+  const guestStarting = useRef(false)
+  useEffect(() => {
+    if (!guest || termsOk !== true || loading || loads === 0 || guestStarting.current) return
+    const start = local.getJson<GuestStart>(KEYS.guestStart)
+    if (!start) return
+    if (learners.length > 0) {
+      local.remove(KEYS.guestStart)
+      return
+    }
+    guestStarting.current = true
+    void (async () => {
+      try {
+        const kind = start.age === 'adult' ? 'self' : 'child'
+        const draft = { ...newLearnerDraft(start.name, kind, start.age, 'any'), mode: start.mode }
+        const l = await createLearner(draft)
+        local.remove(KEYS.guestStart)
+        setLearners([l])
+        setActiveId(l.id)
+        setView('practice')
+      } catch (err) {
+        setNotice(`Couldn’t start: ${dbMessage(err)}`)
+      } finally {
+        guestStarting.current = false
+      }
+    })()
+  }, [guest, termsOk, loading, loads, learners.length])
 
   // ---- saving --------------------------------------------------------------------------------
 
@@ -233,7 +288,8 @@ export default function App() {
     window.addEventListener('keydown', touch, opts)
     const id = setInterval(async () => {
       // A linked learner device stays signed in (signing out would unlink it); the phone's own lock protects it.
-      if (device) return
+      // A guest too: signing out would lose the guest's stars for good.
+      if (device || guest) return
       if (Date.now() - lastActivity.current < IDLE_LIMIT_MS) return
       await flush()
       await supabase.auth.signOut()
@@ -244,7 +300,7 @@ export default function App() {
       window.removeEventListener('pointerdown', touch)
       window.removeEventListener('keydown', touch)
     }
-  }, [session, flush, touch, device])
+  }, [session, flush, touch, device, guest])
 
   // ---- actions -------------------------------------------------------------------------------
 
@@ -385,6 +441,10 @@ export default function App() {
         onEnrollMfa={(mode) => { setEnrollMode(mode); setView('mfa-enroll') }}
         onVerify={() => setView('mfa-challenge')}
         onChanged={() => { void checkAal(); void refresh() }}
+        kidsLocked={kidsLocked}
+        onKidsLocked={setKidsLockedState}
+        nextStepEmails={nextStepEmails}
+        onNextStepEmails={setNextStepEmailsState}
       />
     )
   }
@@ -404,8 +464,14 @@ export default function App() {
         learners={learners}
         loading={loading}
         error={loadError}
-        verified={aal.verified}
+        verified={aal.verified || !kidsLocked}
+        twoStepSession={aal.verified}
         hasMfa={aal.hasMfa}
+        guest={guest}
+        kidsLocked={kidsLocked}
+        onKidsLocked={() => setKidsLockedState(true)}
+        onEnrollCode={() => { setEnrollMode('totp'); setView('mfa-enroll') }}
+        onVerify={() => setView('mfa-challenge')}
         onPick={(l) => { setActiveId(l.id); setView('practice') }}
         onCreate={create}
         onUpdate={updateProfile}
@@ -414,8 +480,13 @@ export default function App() {
         onUnlockKids={(pending) => { setPendingAdd(pending?.length ? pending : null); setEnrollMode('choose'); setView(aal.hasMfa ? 'mfa-challenge' : 'mfa-enroll') }}
         onAccount={() => setView('account')}
         onAdmin={isAdmin ? () => setView('admin') : undefined}
-        onSignOut={async () => { await flush(); await supabase.auth.signOut() }}
-        account={{ id: session.user.id, createdAt: session.user.created_at }}
+        onSignOut={async () => {
+          // A guest's stars exist only in this sign-in: signing out loses them.
+          if (guest && !window.confirm('Sign out without saving? The stars from this try can’t be brought back. Save with your email first to keep them.')) return
+          await flush()
+          await supabase.auth.signOut()
+        }}
+        account={{ id: session.user.id, createdAt: session.user.created_at, startedAsGuest: Boolean(session.user.user_metadata?.guest) }}
       />
     </>
   )

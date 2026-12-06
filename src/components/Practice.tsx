@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { PracticeEngine, type MicState, type Pace, type Tone } from '../lib/practiceEngine'
 import { stageName } from '../lib/curriculum'
-import { activeLevel, levelOf, bestLevel, CHALLENGE_JUMP, CHALLENGE_PASS, CHALLENGE_SIZE, endRound, levelProgress, maxLevel, newMilestone, pickChallenge, pickRound, ROUND_SIZE, solveWord, STRETCH_STEPS, type PracticeItem } from '../lib/progress'
+import { activeLevel, levelOf, bestLevel, CHALLENGE_JUMP, CHALLENGE_PASS, CHALLENGE_SIZE, endRound, levelProgress, maxLevel, newMilestone, pickChallenge, pickRound, ROUND_SIZE, seedReview, solveWord, STRETCH_STEPS, type PracticeItem } from '../lib/progress'
+import { reviewed } from '../lib/review'
 import { playChime, playFanfare } from '../lib/sfx'
 import { moveSticker } from '../lib/stickers'
 import { recognitionSupported, speakSegments } from '../lib/speech'
@@ -165,6 +166,9 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
   const paceRef = useRef<Pace>(paceFor(learner, null))
 
   const learnerRef = useRef(learner)
+  // Saves a learner change without making callbacks that use it change (the engine starts once).
+  const saveRef = useRef(onChange)
+  useEffect(() => { saveRef.current = onChange }, [onChange])
   const roundRef = useRef<PracticeItem[]>([])
   const indexRef = useRef(0)
   const shopRef = useRef<string | null>(null)
@@ -315,6 +319,12 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
     levelUpPending.current = false
     challengeRef.current = opts.challengeLevel ?? null
     setChallenge(challengeRef.current)
+    // Learners from before words came back for review: add their last few levels' words once.
+    const seeded = seedReview(learnerRef.current)
+    if (seeded !== learnerRef.current) {
+      learnerRef.current = seeded
+      saveRef.current(seeded)
+    }
     const items = challengeRef.current ? pickChallenge(learnerRef.current, challengeRef.current) : pickRound(learnerRef.current)
     roundRef.current = items
     setRound(items)
@@ -438,6 +448,16 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
     else finishRound()
   }, [loadWord, finishRound, startRound, startChallenge, flushLog, showCelebration])
 
+  /** A review word went by without being said: it comes back next round. */
+  const missedReview = useCallback((it: PracticeItem) => {
+    const next = reviewed(learnerRef.current, it.key, false)
+    if (next === learnerRef.current) return
+    learnerRef.current = next
+    onChange(next)
+  }, [onChange])
+  const missedReviewRef = useRef(missedReview)
+  useEffect(() => { missedReviewRef.current = missedReview }, [missedReview])
+
   const handleSolved = useCallback((heard: string, coached: boolean) => {
     const it = roundRef.current[indexRef.current]
     if (!it || solvedRef.current) return
@@ -461,9 +481,9 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
     roundLog.current.items += 1
     if (coached) roundLog.current.coached += 1
     else roundLog.current.clean += 1
-    // Stretch items don't count for or against this level's round score.
-    if (it.stretchLevel) {
-      if (!coached) stretchClearedRef.current.push(it.stretchLevel)
+    // Stretch and review items don't count for or against this level's round score.
+    if (it.stretchLevel || it.reviewLevel) {
+      if (!coached && it.stretchLevel) stretchClearedRef.current.push(it.stretchLevel)
     } else {
       attemptsRef.current += 1
       if (!coached) cleanRef.current += 1
@@ -486,7 +506,7 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
       return
     }
     // Reading phrases and sentences: every other one, ask what it means (every one from Level 56).
-    const itemLevel = it.stretchLevel ?? activeLevel(before)
+    const itemLevel = it.stretchLevel ?? it.reviewLevel ?? activeLevel(before)
     if (before.mode === 'reading' && itemLevel >= COMPREHENSION_FROM && (itemLevel >= ADVANCED_FROM || indexRef.current % 2 === 1)) {
       const q = questionFor(it.target)
       if (q) {
@@ -580,7 +600,9 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
       advance: (afterCoach) => {
         // The coach gave up on this word: it counts as tried, not said (stretch items don't count).
         problemRef.current('gave_up')
-        if (!roundRef.current[indexRef.current]?.stretchLevel) attemptsRef.current += 1
+        const gaveUp = roundRef.current[indexRef.current]
+        if (!gaveUp?.stretchLevel && !gaveUp?.reviewLevel) attemptsRef.current += 1
+        if (gaveUp?.reviewLevel) missedReviewRef.current(gaveUp)
         roundLog.current.items += 1
         roundLog.current.skipped += 1
         advanceCb.current(afterCoach)
@@ -710,7 +732,7 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
       reportProblem({
         kind, detail: detail ?? null,
         learner_id: l.id, mode: l.mode, level: activeLevel(l),
-        item: it ? (it.spanish ? `${it.spanish.en} → ${it.spanish.es}${it.spanish.say ? ` (${it.spanish.say})` : ''}` : it.target) + (it.stretchLevel ? ` (stretch from L${it.stretchLevel})` : '') : null,
+        item: it ? (it.spanish ? `${it.spanish.en} → ${it.spanish.es}${it.spanish.say ? ` (${it.spanish.say})` : ''}` : it.target) + (it.stretchLevel ? ` (stretch from L${it.stretchLevel})` : '') + (it.reviewLevel ? ` (review from L${it.reviewLevel})` : '') : null,
         heard: itemHeard(), seconds: itemSecs.current,
         log: lines.join('\n'),
       })
@@ -734,7 +756,9 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
 
   const skip = () => {
     if (anyModal) return
-    if (!solvedRef.current && !roundRef.current[indexRef.current]?.stretchLevel) attemptsRef.current += 1
+    const cur = roundRef.current[indexRef.current]
+    if (!solvedRef.current && !cur?.stretchLevel && !cur?.reviewLevel) attemptsRef.current += 1
+    if (!solvedRef.current && cur?.reviewLevel) missedReview(cur)
     if (!solvedRef.current && (itemSecs.current >= 20 || (itemSecs.current >= 5 && itemHeard().length > 0))) problemRef.current('skipped')
     if (!solvedRef.current) {
       roundLog.current.items += 1
@@ -879,6 +903,7 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
               </button>
               {challenge && <span className="rounded-xl bg-fuchsia-600 px-2.5 py-1 text-xs font-bold text-white">🚀 Challenge: Level {challenge}</span>}
               {!challenge && item?.stretchLevel && <span className="rounded-xl bg-fuchsia-100 px-2.5 py-1 text-xs font-bold text-fuchsia-800">🚀 Bonus: Level {item.stretchLevel}</span>}
+              {!challenge && item?.reviewLevel && <span data-testid="review-tag" className="rounded-xl bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-900">🔁 Remember this one? Level {item.reviewLevel}</span>}
             </div>
             <span className="text-xs font-bold text-indigo-700">Word {Math.min(index + 1, round.length || 1)} of {round.length || 10}</span>
           </div>

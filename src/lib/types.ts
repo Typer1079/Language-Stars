@@ -73,6 +73,8 @@ export interface Learner {
   mastered: Record<string, string[]>
   stickers: PlacedSticker[]
   rewards?: Rewards
+  /** Learned words and when each comes back for review (database update 023; see src/lib/review.ts). */
+  review?: Partial<Record<Mode, Record<string, [number, number, number]>>>
   updated_at?: string
 }
 

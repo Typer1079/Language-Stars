@@ -4,7 +4,10 @@
 //   1. asks the database who is due a reminder today (inactivity_notices_due, migration 016),
 //   2. emails each of them through Resend,
 //   3. records each email that went out (mark_inactivity_notice_sent),
-//   4. pauses free accounts that reached 90 days (archive_inactive_accounts; paying accounts are skipped).
+//   4. pauses free accounts that reached 90 days (archive_inactive_accounts; paying accounts are skipped),
+//   5. sends next-step emails (next_step_due / send_next_step, update 023; sent through the Resend key
+//      saved in Admin › Email alerts),
+//   6. removes guest accounts that never saved their progress after 30 days (cleanup_guests).
 //
 // Secrets (Supabase → Edge Functions → Secrets): RESEND_API_KEY, NOTICE_FROM (for example
 // "Language Stars <hello@yourdomain.com>", a domain verified in Resend), APP_URL (the site address),
@@ -13,6 +16,8 @@
 //
 // Deploy:  supabase functions deploy inactivity-notices --no-verify-jwt
 // Test without sending:  POST with header x-cron-secret and body {"dryRun": true}
+
+import { nextStepMessage, type NextStepDue } from './nextSteps.ts'
 
 type Due = { user_id: string; email: string; kind: 'free_60' | 'free_83' | 'paid_45'; days_inactive: number; pause_on: string | null }
 
@@ -85,5 +90,26 @@ Deno.serve(async (req) => {
     }
   }
   const paused = dryRun ? 0 : await rpc<number>('archive_inactive_accounts')
-  return Response.json({ dryRun, due: due?.length ?? 0, sent, failed: failures.length, failures: failures.slice(0, 10), paused })
+
+  // Next-step emails (database update 023). Before that update, these calls fail: skip them.
+  let steps = 0
+  let guestsRemoved = 0
+  const stepCounts: Record<string, number> = {}
+  try {
+    const nextDue = await rpc<NextStepDue[]>('next_step_due')
+    for (const d of nextDue ?? []) {
+      try {
+        const { subject, text } = nextStepMessage(d, APP_URL)
+        if (!dryRun) await rpc('send_next_step', { target: d.user_id, step: d.step, subject, body: text })
+        steps += 1
+        stepCounts[d.step] = (stepCounts[d.step] ?? 0) + 1
+      } catch (e) {
+        failures.push(String(e instanceof Error ? e.message : e))
+      }
+    }
+    if (!dryRun) guestsRemoved = await rpc<number>('cleanup_guests')
+  } catch (e) {
+    failures.push(`next steps: ${String(e instanceof Error ? e.message : e)}`)
+  }
+  return Response.json({ dryRun, due: due?.length ?? 0, sent, failed: failures.length, failures: failures.slice(0, 10), paused, nextSteps: steps, stepCounts, guestsRemoved })
 })

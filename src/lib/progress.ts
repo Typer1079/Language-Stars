@@ -4,6 +4,7 @@ import type { SpanishEntry } from './wordBanks'
 import type { SpellEntry } from './spellingWords'
 import { LANGUAGE_LEVELS } from './languages'
 import { subject, subjectBest, subjectLevel, withSubjectLevel } from './subjects'
+import { dayNumber, dueReviews, hasReview, learned, reviewed } from './review'
 
 /** One word to practice. `target` is what the learner must say out loud. */
 export interface PracticeItem {
@@ -17,6 +18,8 @@ export interface PracticeItem {
   stretchLevel?: number
   /** Level this item belongs to (languages: other items of the same level are checked as rivals). */
   level?: number
+  /** A word learned at this earlier level, back for review (src/lib/review.ts). */
+  reviewLevel?: number
 }
 
 export const ROUND_SIZE = 10
@@ -90,19 +93,54 @@ export function pickStretch(l: Learner, rand: () => number = Math.random): Pract
   return out
 }
 
+/** Levels below the current one whose words are added to review the first time (learners from before review). */
+export const REVIEW_SEED_LEVELS = 5
+
+/**
+ * Learners who passed levels before words were remembered for review: put the words of the last
+ * few passed levels into review once, spread over the next week so they trickle back.
+ */
+export function seedReview(l: Learner, today = dayNumber()): Learner {
+  if (!hasReview(l.mode) || l.review?.[l.mode]) return l
+  const level = activeLevel(l)
+  const book: Record<string, [number, number, number]> = {}
+  let i = 0
+  for (let at = level - 1; at >= Math.max(1, level - REVIEW_SEED_LEVELS); at--) {
+    for (const it of levelItems(at, l.mode)) {
+      if (book[it.key]) continue
+      book[it.key] = [1, today + (i % 7), at]
+      i += 1
+    }
+  }
+  return { ...l, review: { ...(l.review ?? {}), [l.mode]: book } }
+}
+
+/** Review words from earlier levels that are due, as practice items. */
+export function pickReview(l: Learner, today?: number): PracticeItem[] {
+  const level = activeLevel(l)
+  return dueReviews(l, level, today).map(({ word, level: at }) => {
+    const it = levelItems(at, l.mode).find((i) => i.key === word) ?? { key: word, target: word }
+    return { ...it, reviewLevel: at }
+  })
+}
+
 /**
  * A round is always 10 items: up to 7 from this level (not-yet-mastered first, then review)
- * plus 3 stretch items from higher levels, mixed in at spots 3, 6 and 9.
+ * plus 3 stretch items from higher levels, mixed in at spots 3, 6 and 9. Reading: up to 2 of the
+ * level's spots go to learned words from earlier levels that are due again (spots 4 and 8).
  */
-export function pickRound(l: Learner, rand: () => number = Math.random): PracticeItem[] {
+export function pickRound(l: Learner, rand: () => number = Math.random, today?: number): PracticeItem[] {
   const level = activeLevel(l)
   const stretch = pickStretch(l, rand)
-  const fresh = shuffle(unmasteredItems(l, level), rand)
+  const back = pickReview(l, today)
+  const backKeys = new Set(back.map((i) => i.key))
+  const fresh = shuffle(unmasteredItems(l, level).filter((i) => !backKeys.has(i.key)), rand)
   const freshKeys = new Set(fresh.map((i) => i.key))
-  const review = shuffle(levelItems(level, l.mode).filter((i) => !freshKeys.has(i.key)), rand)
-  const base = [...fresh, ...review].slice(0, ROUND_SIZE - stretch.length)
+  const review = shuffle(levelItems(level, l.mode).filter((i) => !freshKeys.has(i.key) && !backKeys.has(i.key)), rand)
+  const base = [...fresh, ...review].slice(0, ROUND_SIZE - stretch.length - back.length)
   const out = [...base]
   stretch.forEach((it, i) => out.splice(Math.min(2 + i * 3, out.length), 0, it))
+  back.forEach((it, i) => out.splice(Math.min(3 + i * 4, out.length), 0, it))
   return out
 }
 
@@ -148,6 +186,8 @@ export interface SolveResult {
  */
 export function solveWord(l: Learner, item: PracticeItem, coached: boolean, opts: { challenge?: boolean } = {}): SolveResult {
   let next: Learner = { ...l, lifetime_stars: l.lifetime_stars + 1, spendable_stars: l.spendable_stars + 1 }
+  // A word back for review: a star, and it moves further out (or comes back soon if Iris helped).
+  if (item.reviewLevel) return { learner: reviewed(next, item.key, !coached && !opts.challenge), leveledUpTo: null, bonus: 0 }
   // Challenge items belong to a higher level: they earn a star but don't count toward this level.
   if (coached || opts.challenge) return { learner: next, leveledUpTo: null, bonus: 0 }
   // Stretch items: remembered as mastered in their own (higher) level, for when the learner gets there.
@@ -155,13 +195,14 @@ export function solveWord(l: Learner, item: PracticeItem, coached: boolean, opts
     const sk = masteryKey(item.stretchLevel, l.mode)
     const sl = next.mastered[sk] ?? []
     if (!sl.includes(item.key)) next = { ...next, mastered: { ...next.mastered, [sk]: [...sl, item.key] } }
-    return { learner: next, leveledUpTo: null, bonus: 0 }
+    return { learner: learned(next, item.key, item.stretchLevel), leveledUpTo: null, bonus: 0 }
   }
 
   const level = activeLevel(l)
   const key = masteryKey(level, l.mode)
   const list = next.mastered[key] ?? []
   if (!list.includes(item.key)) next = { ...next, mastered: { ...next.mastered, [key]: [...list, item.key] } }
+  next = learned(next, item.key, level)
 
   const total = levelItems(level, l.mode).length
   if (total - unmasteredItems(next, level).length >= Math.min(LEVEL_UP_AT, total) && level < maxLevel(l.mode)) {

@@ -15,6 +15,7 @@ import { medal } from '../lib/ranks'
 import { gradeFor } from '../lib/levelGuide'
 import { HelpGuide } from './HelpGuide'
 import { Feedback } from './Feedback'
+import { SafetyCard } from './SafetyCard'
 import { GettingStarted } from './GettingStarted'
 import { setupGuideActive } from '../lib/gettingStarted'
 import { promptInstall, useInstallPrompt } from '../lib/installPrompt'
@@ -30,8 +31,16 @@ interface Props {
   learners: Learner[]
   loading: boolean
   error: string
-  /** Session passed two-step sign-in, so kids' profiles are available. */
+  /** Kids' profiles are available (two-step sign-in, or the parent hasn't locked them yet). */
   verified: boolean
+  /** This sign-in used two-step or Face ID. */
+  twoStepSession?: boolean
+  /** Started with "Try it now", not saved with an email yet. */
+  guest?: boolean
+  kidsLocked?: boolean
+  onKidsLocked?: () => void
+  onEnrollCode?: () => void
+  onVerify?: () => void
   hasMfa: boolean
   onPick: (l: Learner) => void
   onCreate: (d: LearnerDraft) => Promise<void>
@@ -46,7 +55,7 @@ interface Props {
   onAdmin?: () => void
   onSignOut: () => void
   /** The signed-in account (for the getting-started steps). */
-  account?: { id: string; createdAt?: string }
+  account?: { id: string; createdAt?: string; startedAsGuest?: boolean }
 }
 
 export default function LearnerPicker(p: Props) {
@@ -74,12 +83,17 @@ export default function LearnerPicker(p: Props) {
           <button type="button" className="chip" onClick={() => setFeedback(true)}>💬 Feedback</button>
           {install.canPrompt && <button type="button" className="chip border-indigo-300 text-indigo-800" onClick={() => void promptInstall()}>📲 Install app</button>}
           {p.onAdmin && <button type="button" className="chip" onClick={p.onAdmin}>📊 Admin</button>}
-          <button type="button" className="chip" onClick={p.onAccount}>⚙️ Account</button>
+          {!p.guest && <button type="button" className="chip" onClick={p.onAccount}>⚙️ Account</button>}
           <button type="button" className="chip" onClick={p.onSignOut}>🚪 Sign out</button>
         </div>
       </div>
 
-      {p.account && !p.loading && (
+      {p.account && !p.loading && (p.guest || p.account.startedAsGuest) && (
+        <SafetyCard accountId={p.account.id} guest={Boolean(p.guest)} learners={p.learners} kidsLocked={Boolean(p.kidsLocked)}
+          verified={Boolean(p.twoStepSession)} onEnrollCode={() => p.onEnrollCode?.()} onVerify={() => p.onVerify?.()}
+          onLocked={() => p.onKidsLocked?.()} onAccount={p.onAccount} />
+      )}
+      {p.account && !p.loading && !p.guest && !p.account.startedAsGuest && (
         <GettingStarted account={p.account} learners={p.learners}
           onAddLearner={() => { setEditing(null); setPanel('add'); setTimeout(() => document.getElementById('add-learner')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }}
           onPlay={p.onPick} />
@@ -112,7 +126,7 @@ export default function LearnerPicker(p: Props) {
 
       <div className="mt-6 flex flex-wrap gap-2">
         <button type="button" className="btn-secondary" onClick={() => { setEditing(null); setPanel(panel === 'add' ? 'none' : 'add') }}>+ Add learner</button>
-        <button type="button" className="btn-secondary" onClick={() => { setEditing(null); setPanel(panel === 'import' ? 'none' : 'import') }}>📂 Import backup</button>
+        {!p.guest && <button type="button" className="btn-secondary" onClick={() => { setEditing(null); setPanel(panel === 'import' ? 'none' : 'import') }}>📂 Import backup</button>}
       </div>
 
       {help && <HelpGuide onClose={() => setHelp(false)} />}
