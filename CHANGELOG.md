@@ -2,6 +2,16 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.19.2 — 2026-12-06
+No database update.
+- Guest start, microphone never listening: the first round begins a few seconds after the Start tap
+  (sign-in, Terms, learner), too late for browsers that only allow speech right after a tap (Safari).
+  `speechSynthesis.speak` then did nothing and fired no events, so the welcome never "ended" and
+  listening (which waits for Iris) never began. Fixes: `unlockSpeech()` speaks a silent line inside the
+  Start tap, and `speakSegments` now moves on from a line that hasn't started after 2.5 s (and isn't
+  speaking), or that runs far past its length (`speechLimitMs`: 4 s + 120 ms a character).
+- Unit test for the silent-voice fallback.
+
 ## 1.19.1 — 2026-12-06
 No database update.
 - `TryNow` is one field and one button: the learner's first name, then Start (Reading, 5–6, kind child;

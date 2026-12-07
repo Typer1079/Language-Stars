@@ -171,6 +171,26 @@ export function primeVoices() {
   }
 }
 
+/**
+ * Call from inside a tap: lets Iris talk later even if the tap was a while ago. Safari only allows
+ * speech that began in a tap; a silent utterance now "unlocks" it for the rest of the visit.
+ */
+export function unlockSpeech() {
+  try {
+    if (!('speechSynthesis' in window)) return
+    const u = new SpeechSynthesisUtterance(' ')
+    u.volume = 0
+    window.speechSynthesis.speak(u)
+  } catch {
+    // ignore
+  }
+}
+
+/** How long a line can take before Iris is assumed done (a voice that never says "finished"). */
+export function speechLimitMs(text: string, rate: number): number {
+  return 4000 + (text.length * 120) / Math.max(0.5, rate)
+}
+
 export function cancelSpeech() {
   try {
     if ('speechSynthesis' in window) window.speechSynthesis.cancel()
@@ -212,9 +232,25 @@ export function speakSegments(segments: VoiceSegment[], done: () => void, speed 
     u.rate = seg.rate ?? (seg.lang.startsWith('en') ? 1.0 : 0.9) * speed
     u.pitch = 1.1
     u.volume = 1
-    u.onend = next
-    u.onerror = next
+    // Each line moves on once: when it ends, fails, never starts (a browser that blocks speech
+    // without a recent tap says nothing at all), or runs far past how long it should take.
+    let moved = false
+    let started = false
+    const timers: ReturnType<typeof setTimeout>[] = []
+    const move = () => {
+      if (moved) return
+      moved = true
+      timers.forEach(clearTimeout)
+      next()
+    }
+    u.onstart = () => { started = true }
+    u.onend = move
+    u.onerror = move
     window.speechSynthesis.speak(u)
+    timers.push(setTimeout(() => {
+      if (!started && !window.speechSynthesis.speaking) move()
+    }, 2500))
+    timers.push(setTimeout(move, speechLimitMs(text, u.rate)))
   }
   next()
   return () => {

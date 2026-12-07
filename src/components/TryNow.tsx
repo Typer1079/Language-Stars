@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
+import { unlockSpeech } from '../lib/speech'
 import { TERMS_VERSION } from '../lib/legal'
 import { KEYS, local } from '../lib/storage'
 import type { AgeGroup, Mode } from '../lib/types'
@@ -24,6 +25,8 @@ export default function TryNow({ onSignIn }: { onSignIn: () => void }) {
     if (!n) return setError('Type the learner’s first name.')
     setBusy(true)
     setError('')
+    // The tap is now; Iris first talks a few seconds later, once the account is ready.
+    unlockSpeech()
     const start: GuestStart = { name: n.slice(0, 30), mode: 'reading', age: '5-6' }
     local.setJson(KEYS.guestStart, start)
     // Starting is agreeing (the line under the button says so); recorded once the guest is signed in.

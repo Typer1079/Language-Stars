@@ -12,6 +12,14 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.19.2',
+    date: '2026-12-06',
+    title: 'Listening starts after Start',
+    items: [
+      '🛠️ After tapping Start on a new device, the microphone could wait and never listen: on some phones Iris’s voice was blocked, and the microphone waited for her to finish. Start now lets Iris talk, and if a phone still keeps her quiet, listening begins anyway after a moment.',
+    ],
+  },
+  {
     version: '1.19.1',
     date: '2026-12-06',
     title: 'One name, one button',

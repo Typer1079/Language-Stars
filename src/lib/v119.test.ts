@@ -27,3 +27,24 @@ describe('next-step emails', () => {
     expect(nextStepMessage({ ...base, step: 'round2', learner: null }, 'https://x.y/').subject).toBe('Your learner is ready for round 2')
   })
 })
+
+describe('Iris never leaves the microphone waiting', () => {
+  it('a voice that never starts (speech blocked without a tap) moves on after 2.5 s', async () => {
+    const { vi } = await import('vitest')
+    vi.useFakeTimers()
+    const spoken: unknown[] = []
+    const g = globalThis as unknown as Record<string, unknown>
+    g.window = globalThis
+    g.SpeechSynthesisUtterance = class { text: string; constructor(t: string) { this.text = t } }
+    g.speechSynthesis = { speak: (u: unknown) => spoken.push(u), cancel: () => {}, getVoices: () => [], speaking: false }
+    const { speakSegments } = await import('./speech')
+    let done = false
+    speakSegments([{ text: 'Say the word!', lang: 'en-US' }], () => { done = true })
+    expect(spoken).toHaveLength(1)
+    vi.advanceTimersByTime(2400)
+    expect(done).toBe(false)
+    vi.advanceTimersByTime(200)
+    expect(done).toBe(true)
+    vi.useRealTimers()
+  })
+})
