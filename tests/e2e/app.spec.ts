@@ -1149,7 +1149,8 @@ test('collection: My wall and Shop open from the album, and it can show only sti
 })
 
 test('hold to talk: only what is said while holding counts, and it is offered when others talk', async ({ page }) => {
-  const state = await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', lifetime_stars: 20 })] })
+  // Above level 10 (lower levels switch short words to Hold to talk by themselves).
+  const state = await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', lifetime_stars: 20, reading_level: 12, reading_best: 12 })] })
   await signIn(page)
   await page.getByRole('button', { name: 'Play as Ethan' }).click()
   const say = (t: string) => page.evaluate((w) => (window as unknown as { __say: (t: string) => boolean }).__say(w), t)
@@ -1267,7 +1268,7 @@ test('a microphone that is on but hears nothing (3 silent tries) opens “Iris c
 })
 
 test('noisy room: “More tips” explains what to change and can turn on Hold to talk', async ({ page }) => {
-  await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan' })] })
+  await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', reading_level: 12, reading_best: 12 })] })
   await signIn(page)
   await page.getByRole('button', { name: 'Play as Ethan' }).click()
   await page.getByRole('button', { name: /Listen|Start/ }).first().click()
@@ -1556,4 +1557,24 @@ test('every practice screen has a sign-out button that signs out', async ({ page
   await page.getByRole('button', { name: 'Play as Ethan' }).click()
   await page.getByTestId('sign-out').click()
   await expect(page.locator('#email')).toBeVisible()
+})
+
+test('a short word at a low level: other voices switch it to Hold to talk at once, with Iris saying why; the next word listens again', async ({ page }) => {
+  // Every level-1 word learned but "am", so "am" comes first.
+  const { levelItems } = await import('../../src/lib/progress')
+  const others = levelItems(1, 'reading').map((i) => i.key).filter((k) => k !== 'am')
+  await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', reading_level: 1, reading_best: 1, mastered: { '1': others } })] })
+  await signIn(page)
+  await page.getByRole('button', { name: 'Play as Ethan' }).click()
+  await page.getByRole('button', { name: /Listen|Start/ }).first().click()
+  await expect(page.getByText('Word 1 of 10')).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Say "am"' })).toBeVisible()
+  await expect(page.getByText('Listening for the word')).toBeVisible({ timeout: 10000 })
+  await page.waitForTimeout(600)
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __say: (t: string) => boolean }).__say('purple xylophone elephant')), { timeout: 10000 }).toBe(true)
+  await expect(page.getByText('Background voices detected')).toBeVisible({ timeout: 5000 })
+  await expect(page.getByTestId('hold-to-talk')).toBeVisible()
+  await page.getByRole('button', { name: /^Next/ }).click()
+  await expect(page.getByText('Word 2 of 10')).toBeVisible()
+  await expect(page.getByTestId('hold-to-talk')).toHaveCount(0)
 })

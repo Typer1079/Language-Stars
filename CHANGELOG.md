@@ -2,6 +2,18 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.20.5 — 2026-12-06
+No database update.
+- **Short words + other voices → Hold to talk at once** (`shortWordLevel`, `otherVoices`,
+  `switchToHold` in `practiceEngine.ts`): levels 1–10 (`SHORT_WORD_MAX_LEVEL`; the item's own level for
+  review/bonus words, passed to `load()`), a single word of ≤ 2 letters or one syllable (`syllables`: a
+  vowel-group count with silent-e/-ed/-es; scripts without Latin letters: ≤ 2 characters), and a final
+  transcript of 2+ words that doesn't contain the word. Then Hold to talk for this word, the status
+  says "Background voices detected…", Iris says "I'm hearing other voices nearby. Hold the microphone
+  button while you say it, so I only hear you.", logged as BACKGROUND. Not in Spelling.
+- The next word goes back to listening; after 3 words in a row switched this way, Hold to talk stays on
+  (`bgRun`) until "Back to listening". The 3-missed-tries switch shares `switchToHold`.
+
 ## 1.20.4 — 2026-12-06
 No database update.
 - Practice header: a sign-out (power) button next to ⋯ for everyone except linked learner devices

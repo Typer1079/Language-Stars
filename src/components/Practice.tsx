@@ -318,7 +318,7 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
     setTyping(null)
     const l = learnerRef.current
     const engine = engineRef.current!
-    engine.load(it, l.mode, l.display_name, paceRef.current)
+    engine.load(it, l.mode, l.display_name, paceRef.current, it.reviewLevel ?? it.stretchLevel ?? activeLevel(l))
     if (opts.autoBegin) {
       engine.setPaused(false)
       engine.begin(opts.promptType ?? 'quick_listen')

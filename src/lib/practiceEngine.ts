@@ -95,6 +95,31 @@ const pick = <T,>(list: T[]): T => list[Math.floor(Math.random() * list.length)]
  * Iris (word chunks and rhymes / Spanish example) when the learner needs help.
  * Ported from the original app's turn logic; UI updates go through `hooks`.
  */
+/** Lower levels (1–10) and a word of two letters or one syllable: easily lost under other voices. */
+export const SHORT_WORD_MAX_LEVEL = 10
+export function syllables(word: string): number {
+  const w = word.toLowerCase().replace(/[^a-záéíóúüñ]/g, '')
+  if (!w) return 0
+  if (w.length <= 3) return 1
+  const trimmed = w.replace(/(?:[^laeiouy]es|[^laeiouy]ed|[^laeiouy]e)$/, (m) => m[0]).replace(/^y/, '')
+  return Math.max(1, (trimmed.match(/[aeiouyáéíóúü]+/g) ?? []).length)
+}
+export function shortWordLevel(target: string, level: number): boolean {
+  if (level > SHORT_WORD_MAX_LEVEL) return false
+  const t = target.trim()
+  if (!t || /\s/.test(t)) return false
+  // Scripts without Latin letters (kana, hangul, hanzi): two characters or fewer.
+  if (!/[a-z]/i.test(t)) return [...t].length <= 2
+  return t.replace(/[^a-z]/gi, '').length <= 2 || syllables(t) <= 1
+}
+/** Two or more words that don't include the word itself: someone else talking. */
+export function otherVoices(heard: string, target: string): boolean {
+  const norm = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean)
+  const said = norm(heard)
+  const want = norm(target)
+  return said.length >= 2 && !want.every((w) => said.includes(w))
+}
+
 export class PracticeEngine {
   private hooks: EngineHooks
   private item: PracticeItem | null = null
@@ -147,6 +172,11 @@ export class PracticeEngine {
   private holdMode = false
   /** Hold to talk was turned on after missed tries, for this word only. */
   private askHold = false
+  /** Level of the current word (for the short-word background rule). */
+  private itemLevel = 1
+  /** Words in a row switched to Hold to talk because of other voices; at 3 it stays on. */
+  private bgRun = 0
+  private bgThisWord = false
   /** Hold to talk let go with on-device listening: waiting for it to write down what was said. */
   /** "🎧 Checking what you said…" is in the status box (anything else shown there clears this). */
   private checkingShown = false
@@ -211,9 +241,12 @@ export class PracticeEngine {
   }
 
   /** Show a new word (does not start listening). */
-  load(item: PracticeItem, mode: Mode, name: string, pace: Pace = 'guided') {
+  load(item: PracticeItem, mode: Mode, name: string, pace: Pace = 'guided', level = 1) {
     this.stopAll()
     this.item = item
+    this.itemLevel = level
+    this.bgRun = this.bgThisWord ? this.bgRun + 1 : this.askHold ? this.bgRun : 0
+    this.bgThisWord = false
     this.mode = mode
     this.name = name
     this.pace = pace
@@ -225,7 +258,9 @@ export class PracticeEngine {
     this.englishTries = 0
     this.misses = 0
     this.holdFlush = false
-    if (this.askHold) {
+    // Hold to talk for one word goes back to listening on the next, unless other voices made it
+    // switch three words in a row: then it stays on until "Back to listening".
+    if (this.askHold && this.bgRun < 3) {
       this.askHold = false
       this.holdMode = false
       this.holding = false
@@ -447,6 +482,8 @@ export class PracticeEngine {
   setHoldToTalk(on: boolean) {
     this.askHold = false
     this.misses = 0
+    this.bgRun = 0
+    this.bgThisWord = false
     if (this.holdMode === on) return
     this.holdMode = on
     this.holding = false
@@ -792,9 +829,10 @@ export class PracticeEngine {
     const it = this.item
     if (!it) return
     if (this.holdMode && !this.holding) {
+      const why = this.bgThisWord ? 'Background voices detected. Hold 🎤 while you say it, so only you are heard.' : 'Let go when you’re done. Only you are heard while you hold it.'
       if (this.mode === 'spelling') this.hooks.feedback('Hold 🎤 and spell the word', 'Let go when you’re done. Only you are heard while you hold it.', 'neutral')
-      else if (this.lang && it.spanish) this.hooks.feedback(`Hold 🎤 and say "${it.spanish.en}" in ${this.lang.name}`, 'Let go when you’re done. Only you are heard while you hold it.', 'neutral')
-      else this.hooks.feedback(`Hold 🎤 and say "${it.target}"`, 'Let go when you’re done. Only you are heard while you hold it.', 'neutral')
+      else if (this.lang && it.spanish) this.hooks.feedback(`Hold 🎤 and say "${it.spanish.en}" in ${this.lang.name}`, why, 'neutral')
+      else this.hooks.feedback(`Hold 🎤 and say "${it.target}"`, why, 'neutral')
     } else if (this.mode === 'spelling') {
       this.hooks.feedback('Spell the word out loud!', 'One letter at a time • or say “definition”, “sentence”, “part of speech”, “origin” or “repeat”', 'listening')
     } else if (this.lang && it.spanish) {
@@ -908,17 +946,20 @@ export class PracticeEngine {
       }
     }
     const prompt = this.lang && item.spanish ? `Say "${item.spanish.en}" in ${this.lang.name}!` : `Say "${item.target}"!`
+    // Short words at the lower levels get lost under other voices (a TV, people talking): the first
+    // time someone else is heard, switch to Hold to talk for this word and say why.
+    if (!this.holdMode && this.mode !== 'spelling' && shortWordLevel(item.target, this.itemLevel) && otherVoices(top, item.target)) {
+      this.bgThisWord = true
+      this.hooks.log('BACKGROUND', `"${top.slice(0, 60)}" while waiting for "${item.target}": Hold to talk`)
+      this.switchToHold(prompt.replace('!', ''), 'Background voices detected. Hold 🎤 while you say it, so only you are heard.')
+      this.say([{ text: 'I’m hearing other voices nearby. Hold the microphone button while you say it, so I only hear you.', lang: 'en-US' }], () => this.listenWindow(this.listenMs))
+      return
+    }
     this.misses += 1
     if (this.misses >= 3 && !this.holdMode) {
-      this.holdMode = true
-      this.askHold = true
-      this.holding = false
       this.hooks.log('HOLD_TO_TALK', `on after ${this.misses} tries`)
-      this.hooks.holdChanged?.(true)
-      this.stopListening(true, true)
+      this.switchToHold('', `Heard “${top}”. Let’s try Hold to talk: press, say it, let go.`)
       this.listenWindow(this.listenMs)
-      this.hooks.feedback(this.lang && item.spanish ? `Hold 🎤 and say "${item.spanish.en}" in ${this.lang.name}` : `Hold 🎤 and say "${item.target}"`,
-        `Heard “${top}”. Let’s try Hold to talk: press, say it, let go.`, 'neutral')
       return
     }
     const now = Date.now()
@@ -936,6 +977,18 @@ export class PracticeEngine {
     } else if (!noisy) {
       this.hooks.feedback(prompt, `Heard “${top}”. Try again, still listening…`, 'listening')
     }
+  }
+
+  /** Hold to talk for this word (the learner can go "Back to listening"). */
+  private switchToHold(_why: string, sub: string) {
+    const item = this.item
+    if (!item) return
+    this.holdMode = true
+    this.askHold = true
+    this.holding = false
+    this.hooks.holdChanged?.(true)
+    this.stopListening(true, true)
+    this.hooks.feedback(this.lang && item.spanish ? `Hold 🎤 and say "${item.spanish.en}" in ${this.lang.name}` : `Hold 🎤 and say "${item.target}"`, sub, 'neutral')
   }
 
   /**

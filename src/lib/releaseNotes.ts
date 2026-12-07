@@ -12,6 +12,14 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.20.5',
+    date: '2026-12-06',
+    title: 'Short words switch to Hold to talk when others are talking',
+    items: [
+      '🗣️ Levels 1–10: when the word is two letters or one syllable (am, it, hi, lock) and other voices are heard instead, it switches to Hold to talk for that word right away, and Iris says why: “I’m hearing other voices nearby. Hold the microphone button while you say it.” The next word listens normally again; after three words in a row it stays on Hold to talk until “Back to listening”.',
+    ],
+  },
+  {
     version: '1.20.4',
     date: '2026-12-06',
     title: 'Sign out from any learner screen',

@@ -98,3 +98,25 @@ describe('Iris waits for a voice that is still loading', () => {
     vi.useRealTimers()
   })
 })
+
+describe('short words at the lower levels switch to Hold to talk when other voices are heard', async () => {
+  const { syllables, shortWordLevel, otherVoices } = await import('./practiceEngine')
+  it('counts syllables well enough', () => {
+    expect(['hi', 'it', 'lock', 'wing', 'shop', 'make', 'thin', 'cake', 'jumped'].map(syllables)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1])
+    expect(['little', 'happy', 'water', 'banana', 'salamat'].map(syllables)).toEqual([2, 2, 2, 3, 3])
+  })
+  it('short = two letters or one syllable, levels 1–10 only, single words', () => {
+    expect(shortWordLevel('am', 1)).toBe(true)
+    expect(shortWordLevel('lock', 7)).toBe(true)
+    expect(shortWordLevel('lock', 11)).toBe(false)
+    expect(shortWordLevel('little', 3)).toBe(false)
+    expect(shortWordLevel('a cat', 3)).toBe(false)
+    expect(shortWordLevel('はい', 2)).toBe(true)
+  })
+  it('other voices: two or more words without the word itself', () => {
+    expect(otherVoices('Moments going to ask', 'hi')).toBe(true)
+    expect(otherVoices('That feel', 'it')).toBe(true)
+    expect(otherVoices('Comfort', 'it')).toBe(false)
+    expect(otherVoices('hi there', 'hi')).toBe(false)
+  })
+})
