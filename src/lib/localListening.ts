@@ -290,6 +290,12 @@ export class SpeechFinder {
   private all: Float32Array[] = []
   private allLen = 0
   private loudest = 0
+  /**
+   * Hold to talk: the learner is the one holding the phone, so the closest (loudest) voice is theirs.
+   * Once they've spoken, anything much quieter (people farther away, a TV) doesn't count as speech.
+   */
+  focus = false
+  private peak = 0
   talking = false
 
   private readonly onStart: () => void
@@ -304,7 +310,8 @@ export class SpeechFinder {
 
   push(chunk: Float32Array) {
     const level = rms(chunk)
-    const loud = level > Math.max(0.012, this.floor * 3)
+    if (this.focus) this.peak = Math.max(this.peak, level)
+    const loud = level > Math.max(0.012, this.floor * 3, this.focus ? this.peak * 0.3 : 0)
     if (!loud && !this.talking) this.floor = this.floor * 0.9 + level * 0.1
     this.loudest = Math.max(this.loudest, level / Math.max(this.floor, 1e-4))
     if (this.allLen < RATE * 15) {
@@ -346,6 +353,7 @@ export class SpeechFinder {
     this.all = []
     this.allLen = 0
     this.loudest = 0
+    this.peak = 0
   }
 
   private finish() {
@@ -433,8 +441,23 @@ export class LocalRecognition implements RecognitionLike {
    * would be heard as the learner's), and anything that was being heard is dropped. After she stops,
    * a short tail is ignored too.
    */
+  /**
+   * Hold to talk, pressed: the microphone is already open (kept ready, muted, between holds), so
+   * listening starts the instant the button goes down, focused on the closest voice.
+   */
+  private holdPressed = false
+  hold() {
+    this.holdPressed = true
+    this.finder?.reset()
+    if (this.finder) this.finder.focus = true
+    this.muted = false
+    this.mutedUntil = 0
+  }
+
   mute(on: boolean, tailMs = 500) {
     if (on) {
+      this.holdPressed = false
+      if (this.finder) this.finder.focus = false
       this.muted = true
       this.finder?.reset()
     } else if (this.muted) {
@@ -492,6 +515,8 @@ export class LocalRecognition implements RecognitionLike {
         () => { if (s === this.session) this.onspeechstart?.() },
         (audio) => this.write(audio, s),
       )
+      // Hold to talk pressed while the microphone was still opening.
+      if (!this.muted && this.holdPressed) this.finder.focus = true
       const finder = this.finder
       capture.sink = (pcm) => {
         if (s !== this.session || this.ending) return

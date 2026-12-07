@@ -2,6 +2,26 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.20.2 — 2026-12-06
+No database update.
+- Regression from 1.19.2: `speakSegments` gave up on a line that hadn't started after 2.5 s. Chrome's
+  online voices are often still loading ("pending") that long for the first line of a visit (the
+  hello), so listening began, then Iris started talking, which turns the microphone off (1.17.3) and
+  covers the word, then back on after her: the first word flashed twice and the microphone seemed
+  slow or deaf. Now a line that is `pending` is waited for (up to 8 s), and a line given up on is
+  cancelled so it can't start late over listening. A browser that blocks speech outright (nothing
+  speaking or pending) still moves on after 2.5 s.
+- Pronunciation (`sayItRight`, spoken English only): "reading" → "reeding" (some voices say the town,
+  "Redding"), "Let's read" / a sentence starting "Read the…" → "reed". Past tense ("You read it") is
+  left alone.
+- Hold to talk: in the ⋯ menu's Home section (after My progress). With on-device listening
+  (languages), the microphone is kept open but muted between holds (`readyForHold`), so a press
+  unmutes it at once (`LocalRecognition.hold()`) instead of opening the microphone first (0.5 s+).
+  While held, the speech finder focuses on the closest voice: once the learner has spoken, sound
+  under 30% of their loudest isn't counted as talking (`SpeechFinder.focus`). Iris finishing a line
+  no longer unmutes the ready microphone. Reading and Spelling (the browser's listening) start on
+  the press as before, with the browser's noise filter.
+
 ## 1.20.1 — 2026-12-06
 No database update.
 - ⋯ menu: a **Home** section first (🏠 Home, then for guests 🚪 Exit (sign out) and 💾 Save & create

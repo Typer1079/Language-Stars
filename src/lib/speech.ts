@@ -186,6 +186,20 @@ export function unlockSpeech() {
   }
 }
 
+/**
+ * Words voices say wrong, spelled the way they sound in US English (only what Iris says; the screen
+ * keeps the real spelling). "Reading" can come out as the English town ("Redding"), and "read" in
+ * "Let's read" as the past tense ("red").
+ */
+const SAY_IT_RIGHT: [RegExp, string][] = [
+  [/\breading\b/gi, 'reeding'],
+  [/\b(let'?s|let’s) read\b/gi, "$1 reed"],
+  [/(^|[.!?]\s+)Read (the|it|this|out)\b/g, '$1Reed $2'],
+]
+export function sayItRight(text: string): string {
+  return SAY_IT_RIGHT.reduce((t, [re, to]) => t.replace(re, to), text)
+}
+
 /** How long a line can take before Iris is assumed done (a voice that never says "finished"). */
 export function speechLimitMs(text: string, rate: number): number {
   return 4000 + (text.length * 120) / Math.max(0.5, rate)
@@ -222,7 +236,7 @@ export function speakSegments(segments: VoiceSegment[], done: () => void, speed 
     if (cancelled) return
     if (i >= segments.length) return finish()
     const seg = segments[i++]
-    const text = seg.text.trim()
+    const text = seg.lang.startsWith('en') ? sayItRight(seg.text.trim()) : seg.text.trim()
     if (!text) return next()
     const u = new SpeechSynthesisUtterance(text)
     u.lang = seg.lang
@@ -234,23 +248,29 @@ export function speakSegments(segments: VoiceSegment[], done: () => void, speed 
     u.volume = 1
     // Each line moves on once: when it ends, fails, never starts (a browser that blocks speech
     // without a recent tap says nothing at all), or runs far past how long it should take.
+    // A voice still loading (Chrome's online voices can take a few seconds) is "pending": wait for
+    // it. Moving on early let Iris start talking over the microphone a moment later.
     let moved = false
     let started = false
     const timers: ReturnType<typeof setTimeout>[] = []
-    const move = () => {
+    const move = (stop = false) => {
       if (moved) return
       moved = true
       timers.forEach(clearTimeout)
+      // Given up on this line: make sure it can't start late, on top of listening.
+      if (stop) cancelSpeech()
       next()
     }
+    const synth = window.speechSynthesis
     u.onstart = () => { started = true }
-    u.onend = move
-    u.onerror = move
-    window.speechSynthesis.speak(u)
+    u.onend = () => move()
+    u.onerror = () => move()
+    synth.speak(u)
     timers.push(setTimeout(() => {
-      if (!started && !window.speechSynthesis.speaking) move()
+      if (!started && !synth.speaking && !synth.pending) move(true)
     }, 2500))
-    timers.push(setTimeout(move, speechLimitMs(text, u.rate)))
+    timers.push(setTimeout(() => { if (!started) move(true) }, 8000))
+    timers.push(setTimeout(() => move(true), speechLimitMs(text, u.rate)))
   }
   next()
   return () => {

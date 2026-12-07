@@ -65,3 +65,36 @@ describe('guests in Admin', async () => {
     expect(stoppedAt(row({ saved: true }))).toBe('Saved with an email')
   })
 })
+
+describe('Iris says "reading" and "read" the US way', async () => {
+  const { sayItRight } = await import('./speech')
+  it('respells only what is spoken', () => {
+    expect(sayItRight('Reading Level 3')).toBe('reeding Level 3')
+    expect(sayItRight("Hi Jim! It's Iris. Let's read together! Read the word out loud.")).toBe("Hi Jim! It's Iris. Let's reed together! Reed the word out loud.")
+    expect(sayItRight("Let's read it together. cat")).toBe("Let's reed it together. cat")
+    expect(sayItRight('You read it all by yourself')).toBe('You read it all by yourself')
+    expect(sayItRight('bread, ready, already')).toBe('bread, ready, already')
+  })
+})
+
+describe('Iris waits for a voice that is still loading', () => {
+  it('a line still "pending" isn’t given up on at 2.5 s, but is at 8 s, and is stopped so it can’t start late', async () => {
+    const { vi } = await import('vitest')
+    vi.useFakeTimers()
+    let cancels = 0
+    const g = globalThis as unknown as Record<string, unknown>
+    g.window = globalThis
+    g.SpeechSynthesisUtterance = class { text: string; constructor(t: string) { this.text = t } }
+    g.speechSynthesis = { speak: () => {}, cancel: () => { cancels += 1 }, getVoices: () => [], speaking: false, pending: true }
+    const { speakSegments } = await import('./speech')
+    let done = false
+    speakSegments([{ text: 'Hi!', lang: 'en-US' }], () => { done = true })
+    const before = cancels
+    vi.advanceTimersByTime(3000)
+    expect(done).toBe(false)
+    vi.advanceTimersByTime(5100)
+    expect(done).toBe(true)
+    expect(cancels).toBeGreaterThan(before)
+    vi.useRealTimers()
+  })
+})

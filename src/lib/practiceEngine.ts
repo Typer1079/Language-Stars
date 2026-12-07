@@ -454,6 +454,8 @@ export class PracticeEngine {
     clearTimeout(this.releaseTimer)
     this.holding = true
     this.noStartCount = 0
+    const ready = this.recognition
+    if (isLocal(ready)) ready.hold()
     this.stopVoice()
     this.coachingActive = false
     if (!this.listening) this.listenWindow(60_000)
@@ -758,7 +760,22 @@ export class PracticeEngine {
   /** Iris stopped talking: on-device listening hears the microphone again (after a short tail). */
   private unmute() {
     const r = this.recognition
+    // Hold to talk, not held: the ready microphone stays muted until the button goes down.
+    if (this.holdMode && !this.holding) return
     if (isLocal(r)) r.mute(false)
+  }
+
+  /**
+   * Hold to talk with on-device listening: between holds, keep the microphone open but muted, so a
+   * press starts listening at once instead of after the microphone opens (half a second or more).
+   */
+  private readyForHold() {
+    if (!this.holdMode || this.holding || this.recActive || this.paused || this.solved || !this.localLang()) return
+    const r = this.ensureRecognition()
+    if (!isLocal(r)) return
+    r.lang = subject(this.mode).speechLang
+    r.mute(true)
+    try { r.start() } catch { /* already starting */ }
   }
 
   /** What to do now, in the status box: hold-to-talk instructions or "Say … in …!". */
@@ -798,6 +815,7 @@ export class PracticeEngine {
       clearTimeout(this.turnTimer)
       this.hooks.mic('idle', 'Hold to talk')
       this.promptFeedback()
+      this.readyForHold()
       return
     }
     this.listening = true

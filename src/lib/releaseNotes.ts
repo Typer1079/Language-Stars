@@ -12,6 +12,16 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.20.2',
+    date: '2026-12-06',
+    title: 'The microphone listens again from the first word',
+    items: [
+      '🛠️ At the start of a round, the microphone could turn on, then off again while Iris said hello, so the first word flashed twice and listening felt slow. Iris now finishes hello first, even when her voice takes a few seconds to load.',
+      '🗣️ Iris says “reading” and “let’s read” the US way.',
+      '✋ Hold to talk is in the ⋯ menu’s Home section, and in a language it hears you the instant you press: the microphone stays ready between holds and listens only to the closest, loudest voice.',
+    ],
+  },
+  {
     version: '1.20.1',
     date: '2026-12-06',
     title: 'The ⋯ menu starts with the basics',

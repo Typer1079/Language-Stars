@@ -1453,6 +1453,7 @@ test('a new device: type the learner’s name, tap Start, play as a guest, then 
   await expect(menu.getByRole('button').nth(1)).toHaveText('🚪 Exit (sign out)')
   await expect(menu.getByRole('button').nth(2)).toHaveText('💾 Save & create account')
   await expect(menu.getByRole('button').nth(3)).toHaveText('📈 My progress')
+  await expect(menu.getByRole('button').nth(4)).toHaveText(/Hold to talk/)
   await expect(menu.getByRole('button', { name: '❓ How levels work' })).toBeVisible()
   await menu.getByRole('button', { name: '💾 Save & create account' }).click()
   await expect(page.getByRole('dialog', { name: 'Save Olivia’s stars' })).toBeVisible()

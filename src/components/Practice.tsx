@@ -946,7 +946,6 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
                   {guest && <button type="button" className="block w-full px-4 py-2.5 text-left text-rose-700 hover:bg-rose-50" onClick={() => { noteLeft('Signed out'); guest.onSignOut() }}>🚪 Exit (sign out)</button>}
                   {guest && <button type="button" className="block w-full bg-indigo-50 px-4 py-2.5 text-left text-indigo-900 hover:bg-indigo-100" onClick={() => setSaveOpen(true)}>💾 Save &amp; create account</button>}
                   <button type="button" className="block w-full px-4 py-2.5 text-left hover:bg-slate-50" onClick={() => setProgressOpen(true)}>📈 My progress</button>
-                  <p className="border-t border-slate-100 px-4 pt-2 text-[11px] font-bold uppercase tracking-wide text-slate-400">Practice</p>
                   <button type="button" className="block w-full px-4 py-2.5 text-left hover:bg-slate-50" aria-pressed={holdToTalk} onClick={() => { chooseHold(!holdToTalk); setMenuOpen(false) }}>🗣️ Hold to talk (noisy room): {holdToTalk ? 'on' : 'off'}</button>
                   <p className="border-t border-slate-100 px-4 pt-2 text-[11px] font-bold uppercase tracking-wide text-slate-400">Stickers &amp; rewards</p>
                   <button type="button" className="block w-full px-4 py-2.5 text-left hover:bg-slate-50" onClick={() => setWallOpen(true)}>🖼️ Arrange my stickers</button>

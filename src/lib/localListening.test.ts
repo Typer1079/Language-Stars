@@ -45,6 +45,26 @@ describe('finding speech in the microphone sound', () => {
     expect(phrases[0].length / 16000).toBeCloseTo(0.3 + 0.8 + 0.8, 1)
   })
 
+  it('Hold to talk: once the closest voice has spoken, a much quieter voice farther away doesn’t count', () => {
+    const phrases: Float32Array[] = []
+    const f = new SpeechFinder(() => {}, (a) => phrases.push(a))
+    f.focus = true
+    for (let i = 0; i < 5; i++) f.push(chunk(0.002))
+    for (let i = 0; i < 8; i++) f.push(chunk(0.2)) // the learner, close
+    for (let i = 0; i < 8; i++) f.push(chunk(0.002))
+    expect(phrases).toHaveLength(1)
+    for (let i = 0; i < 8; i++) f.push(chunk(0.04)) // someone across the room
+    for (let i = 0; i < 8; i++) f.push(chunk(0.002))
+    expect(phrases).toHaveLength(1)
+    // Without focus, the same quieter voice is a phrase.
+    const g: Float32Array[] = []
+    const h = new SpeechFinder(() => {}, (a) => g.push(a))
+    for (let i = 0; i < 5; i++) h.push(chunk(0.002))
+    for (let i = 0; i < 8; i++) h.push(chunk(0.04))
+    for (let i = 0; i < 8; i++) h.push(chunk(0.002))
+    expect(g).toHaveLength(1)
+  })
+
   it('ignores a click or bump', () => {
     const phrases: Float32Array[] = []
     const f = new SpeechFinder(() => {}, (a) => phrases.push(a))
@@ -193,6 +213,26 @@ describe('on-device listening (Whisper)', () => {
     for (let i = 0; i < 9; i++) feedLocalMic(chunk(0.002))
     await tick()
     expect(checking).toEqual([true, false])
+    r.abort()
+  })
+
+  it('Hold to talk: the microphone stays ready but muted between holds, and hears the moment it’s pressed', async () => {
+    const calls = fakeWhisper()
+    const r = new LocalRecognition('tagalog')
+    const onresult = vi.fn()
+    r.onresult = onresult
+    r.mute(true)
+    r.start()
+    await tick()
+    for (let i = 0; i < 8; i++) feedLocalMic(chunk(0.1)) // talking before the press: not heard
+    for (let i = 0; i < 9; i++) feedLocalMic(chunk(0.002))
+    await tick(20)
+    expect(calls.calls).toHaveLength(0)
+    r.hold()
+    for (let i = 0; i < 8; i++) feedLocalMic(chunk(0.1))
+    for (let i = 0; i < 9; i++) feedLocalMic(chunk(0.002))
+    await tick(20)
+    expect(onresult).toHaveBeenCalledTimes(1)
     r.abort()
   })
 
