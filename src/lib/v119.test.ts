@@ -120,3 +120,17 @@ describe('short words at the lower levels switch to Hold to talk when other voic
     expect(otherVoices('hi there', 'hi')).toBe(false)
   })
 })
+
+describe('very small words are accepted more broadly', async () => {
+  const { isWordMatch } = await import('./match')
+  it('one letter off, or the same rhyme (m/n/ng, c/k, s/z alike)', () => {
+    for (const [heard, word] of [['an', 'am'], ['at', 'it'], ['me', 'we'], ['Swim', 'wing'], ['sing', 'wing'], ['jam', 'am'], ['us', 'is'], ['bit', 'it'], ['lock', 'lock'], ['clock', 'lock']]) {
+      expect(isWordMatch(heard, word), `${heard} for ${word}`).toBe(true)
+    }
+  })
+  it('but not something else entirely', () => {
+    for (const [heard, word] of [['Monster', 'wing'], ['on', 'am'], ['banana', 'it'], ['little', 'lock']]) {
+      expect(isWordMatch(heard, word), `${heard} for ${word}`).toBe(false)
+    }
+  })
+})

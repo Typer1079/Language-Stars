@@ -2,6 +2,15 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.20.6 — 2026-12-06
+No database update.
+- Reading, broader acceptance for very small words (`isWordMatch` → `smallWordNear`): a one-syllable
+  target of 2–5 letters now also matches a heard word that is one letter off (2–3 letter targets,
+  e.g. am/an, it/at, we/me, is/us) or has the same rhyme (`rime`: vowel + ending, with m/n/ng, c/k/ck,
+  s/z treated alike and a silent e dropped: wing/swim/sing, it/bit, lock/clock). Heard words must be one
+  syllable and at most 2 letters longer. Checked against every alternative the recognizer sends.
+  From the 1.20.5 report: "wing" was heard as "Sw", "Swim" and "Me".
+
 ## 1.20.5 — 2026-12-06
 No database update.
 - **Short words + other voices → Hold to talk at once** (`shortWordLevel`, `otherVoices`,

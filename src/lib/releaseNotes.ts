@@ -12,6 +12,14 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.20.6',
+    date: '2026-12-06',
+    title: 'Small words are easier to get right',
+    items: [
+      '✅ Reading: very small words count when the computer writes down a close neighbour — one letter off (am → an, it → at, we → me) or a word that rhymes the same way (wing → swim, sing; it → bit).',
+    ],
+  },
+  {
     version: '1.20.5',
     date: '2026-12-06',
     title: 'Short words switch to Hold to talk when others are talking',

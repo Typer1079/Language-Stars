@@ -233,6 +233,11 @@ export function isWordMatch(transcript: string, targetWord: string, variants?: s
   for (const tok of tokens) {
     if (target.length >= 3 && editDistance(tok, target) <= 1) return true
   }
+  // Very small words get lost or rewritten by speech-to-text ("am" → "an", "it" → "at", "wing" →
+  // "swim"): accept a neighbour that is one letter off, or that rhymes with the same sound.
+  if (!variants?.length && /^[a-z]{2,5}$/.test(target) && oneSyllable(target)) {
+    if (tokens.some((tok) => smallWordNear(tok, target))) return true
+  }
   // Short single words: same consonants, any vowel ("hen" / "hin" / "hand").
   if (!variants?.length && !target.includes(' ') && target.length >= 3 && target.length <= 5) {
     const key = consonants(target)
@@ -259,6 +264,39 @@ export function isWordMatch(transcript: string, targetWord: string, variants?: s
         editDistance(tk, hk) <= (tk.length >= 10 ? 2 : 1)) return true
   }
   return false
+}
+
+/** One vowel sound (a silent final e doesn't count): "am", "lock", "make", "wing". */
+export function oneSyllable(word: string): boolean {
+  const raw = word.toLowerCase().replace(/[^a-z]/g, '')
+  const w = (raw.length > 3 ? raw.replace(/([^aeiouy])e$/, '$1') : raw).replace(/^y(?=.)/, '')
+  return (w.match(/[aeiouy]+/g) ?? []).length <= 1
+}
+
+/**
+ * The part of a one-syllable word that rhymes (vowel and ending), with endings speech-to-text mixes
+ * up made the same: m/n/ng, c/k/ck, s/z, and a silent e dropped. "wing" and "swim" → "iN".
+ */
+export function rime(word: string): string {
+  const raw = word.toLowerCase().replace(/[^a-z]/g, '')
+  const w = raw.length > 3 ? raw.replace(/([^aeiouy])e$/, '$1') : raw
+  const v = /[aeiou]|y(?!$)|y$/.exec(w.length > 1 && w[0] === 'y' ? w.slice(1) : w)
+  if (!v) return ''
+  const start = (w.length > 1 && w[0] === 'y' ? 1 : 0) + v.index
+  return w.slice(start)
+    .replace(/(.)\1+/g, '$1')
+    .replace(/ng|n|m/g, 'N')
+    .replace(/ck|c|k|q/g, 'K')
+    .replace(/[sz]/g, 'S')
+}
+
+/** A word near a very small target: one letter off (2–3 letters), or the same rhyme (one syllable). */
+export function smallWordNear(tok: string, target: string): boolean {
+  if (!/^[a-z]+$/.test(tok) || tok.length < 2 || tok.length > target.length + 2) return false
+  if (target.length <= 3 && Math.abs(tok.length - target.length) <= 1 && editDistance(tok, target) <= 1) return true
+  if (!oneSyllable(tok)) return false
+  const r = rime(target)
+  return r.length >= 2 && rime(tok) === r
 }
 
 /**
