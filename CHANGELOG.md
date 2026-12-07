@@ -2,6 +2,25 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.20.0 — 2026-12-06
+**Database update 024** (`supabase/migrations/024_guest_insights.sql`).
+- Guests, in practice: a **level bar** (`LevelBar`: − / slider / +; letting go starts a round at that
+  level via `withSubjectLevel`), a **💾 Save & create account** button in the header (opens `SaveGuest`,
+  shared with the safety card), and **🏠 Home / 🚪 Exit (sign out)** at the end of the ⋯ menu. Exit
+  asks first, since an unsaved guest's stars can't come back. Who's learning? shows "🚪 Exit".
+- ⋯ menu reordered by how often it's used, with headings: (guest) Save · Practice (Hold to talk,
+  My progress, How levels work) · Stickers & rewards · Help (feedback or a problem, Speech log) ·
+  Screen (dark mode, full screen) · Switch learner / Home / Exit.
+- **Guest left** reports (kind `left`, update 024): a guest who goes home, exits, or leaves the app
+  mid-round sends a report with where they stopped ("Went home at word 3 of 10 · 2 said this round")
+  and the round's log. Guests' reports already went through `report_problem`; Admin › Problems now
+  marks them **Guest** / **Guest · saved**.
+- **Admin › 🧭 Guests** (`admin_guests`): a funnel (started → said a word → finished a round → came
+  back → saved) and each guest, newest first: where they stopped, stars, rounds, minutes, reports,
+  device. No names or emails.
+- Tests: funnel and stop summary; the guest browser test covers the level bar, Save, the menu order
+  and the "left" report; the admin test covers Guests.
+
 ## 1.19.2 — 2026-12-06
 No database update.
 - Guest start, microphone never listening: the first round begins a few seconds after the Start tap

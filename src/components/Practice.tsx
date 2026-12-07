@@ -3,6 +3,7 @@ import { PracticeEngine, type MicState, type Pace, type Tone } from '../lib/prac
 import { stageName } from '../lib/curriculum'
 import { activeLevel, levelOf, bestLevel, CHALLENGE_JUMP, CHALLENGE_PASS, CHALLENGE_SIZE, endRound, levelProgress, maxLevel, newMilestone, pickChallenge, pickRound, ROUND_SIZE, seedReview, solveWord, STRETCH_STEPS, type PracticeItem } from '../lib/progress'
 import { reviewed } from '../lib/review'
+import { SaveGuest } from './SaveGuest'
 import { playChime, playFanfare } from '../lib/sfx'
 import { moveSticker } from '../lib/stickers'
 import { recognitionSupported, speakSegments } from '../lib/speech'
@@ -25,7 +26,7 @@ import { growUpStickers } from '../lib/growups'
 import { sceneOf } from '../lib/scenes'
 import { avatarFor } from '../lib/avatars'
 import { reportProblem, type ProblemKind } from '../lib/problems'
-import { subject } from '../lib/subjects'
+import { subject, withSubjectLevel } from '../lib/subjects'
 import { SubjectTabs } from './practice/SubjectTabs'
 import { useBackgroundMic } from './practice/useBackgroundMic'
 import { QuizCard } from './practice/QuizCard'
@@ -50,6 +51,8 @@ interface Props {
   onActivity: () => void
   /** On a learner's own linked device: no switching learners. */
   deviceMode?: boolean
+  /** Playing as a guest ("Start" without an account): save, try any level, exit. */
+  guest?: { accountId: string; onSignOut: () => void }
 }
 
 /**
@@ -65,12 +68,34 @@ function paceFor(l: Learner, lastRound: { clean: number; attempts: number } | nu
 }
 
 
+/** Guests: slide (or tap − / +) to see any level; let go and a round at that level starts. */
+function LevelBar({ level, top, onPick }: { level: number; top: number; onPick: (n: number) => void }) {
+  // The slider shows the level until it's moved; while sliding, the number being picked.
+  const [moving, setMoving] = useState<number | null>(null)
+  const draft = moving ?? level
+  const commit = () => {
+    if (moving !== null && moving !== level) onPick(moving)
+    setMoving(null)
+  }
+  return (
+    <div className="flex items-center gap-2 rounded-xl bg-indigo-50 px-2 py-1.5" data-testid="level-bar">
+      <span className="shrink-0 text-xs font-bold text-indigo-900">Try a level</span>
+      <button type="button" className="chip h-8 w-8 justify-center px-0" aria-label="Easier level" disabled={level <= 1} onClick={() => onPick(level - 1)}>−</button>
+      <input type="range" min={1} max={top} step={1} value={draft} aria-label="Level" aria-valuetext={`Level ${draft} of ${top}`}
+        className="min-w-0 flex-1 accent-indigo-600" onChange={(e) => setMoving(Number(e.target.value))}
+        onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
+      <button type="button" className="chip h-8 w-8 justify-center px-0" aria-label="Harder level" disabled={level >= top} onClick={() => onPick(level + 1)}>+</button>
+      <span className="w-9 shrink-0 text-right font-kids text-sm font-bold text-indigo-900">{draft}</span>
+    </div>
+  )
+}
+
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.userAgent)
 
 /** Clean answers in a row before each one earns a bonus star. */
 const COMBO_DOUBLE = 5
 
-export default function Practice({ learner, onChange, onExit, saveStatus, onActivity, deviceMode = false }: Props) {
+export default function Practice({ learner, onChange, onExit, saveStatus, onActivity, deviceMode = false, guest }: Props) {
   const [round, setRound] = useState<PracticeItem[]>([])
   const [index, setIndex] = useState(0)
   const [feedback, setFeedback] = useState<{ title: string; sub: string; tone: Tone }>({ title: 'Say the word out loud!', sub: `Press ${isMac ? 'Return' : 'Enter'} or tap Listen Now`, tone: 'neutral' })
@@ -142,6 +167,7 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
   const [beeInfo, setBeeInfo] = useState<{ label: string; text: string }[]>([])
   const [typing, setTyping] = useState<string | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [saveOpen, setSaveOpen] = useState(false)
   const [logLines, setLogLines] = useState<string[]>([])
   const [confetti, setConfetti] = useState<ConfettiPiece[]>([])
   const [celebration, setCelebration] = useState<Celebration | null>(null)
@@ -650,7 +676,7 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
 
   // ---- controls ------------------------------------------------------------------------------
 
-  const anyModal = Boolean(shop) || roundDone || logOpen || Boolean(quiz) || progressOpen || helpOpen || feedbackOpen || Boolean(micHelp) || wallOpen || Boolean(albumOpen)
+  const anyModal = Boolean(shop) || roundDone || logOpen || Boolean(quiz) || progressOpen || helpOpen || feedbackOpen || Boolean(micHelp) || wallOpen || Boolean(albumOpen) || saveOpen
 
   const answerQuiz = (i: number) => {
     if (!quiz || quiz.picked !== null) return
@@ -754,6 +780,44 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
   }, [])
   useBackgroundMic(engineRef, anyModalRef, log)
 
+  /**
+   * Guests: note when they leave in the middle of a round (Admin › Problems, "Guest left"), with the
+   * round's log, so it's clear where people stop and whether the microphone was hearing them.
+   */
+  const noteLeft = (how: string) => {
+    if (!guest || roundDone) return
+    const n = roundRef.current.length
+    if (!n) return
+    problemRef.current('left', `${how} at word ${indexRef.current + 1} of ${n} · ${roundLog.current.clean} said this round · ${learnerRef.current.lifetime_stars} stars so far`)
+  }
+  const noteLeftRef = useRef(noteLeft)
+  useEffect(() => { noteLeftRef.current = noteLeft })
+  useEffect(() => {
+    if (!guest) return
+    const hidden = () => { if (document.visibilityState === 'hidden') noteLeftRef.current('Left the app (screen hidden)') }
+    document.addEventListener('visibilitychange', hidden)
+    return () => document.removeEventListener('visibilitychange', hidden)
+  }, [guest])
+  const leave = () => {
+    noteLeft('Went home')
+    onExit()
+  }
+
+  /** Guests: try any level between words (starts a fresh round there). */
+  const tryLevel = (n: number) => {
+    const to = Math.max(1, Math.min(maxLevel(learnerRef.current.mode), Math.round(n)))
+    if (to === activeLevel(learnerRef.current)) return
+    engineRef.current?.stopAll()
+    clearTimeout(advanceTimer.current)
+    flushLog()
+    setQuiz(null)
+    const next = withSubjectLevel(learnerRef.current, learnerRef.current.mode, to)
+    learnerRef.current = next
+    onChange(next)
+    log('LEVEL', `guest tried level ${to}`)
+    startRound({ autoBegin: false })
+  }
+
   const skip = () => {
     if (anyModal) return
     const cur = roundRef.current[indexRef.current]
@@ -832,6 +896,18 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
       {wallOpen && <StickerWall learner={learner} onChange={onChange} onClose={() => setWallOpen(false)} />}
       {albumOpen && <Album learner={learner} start={albumOpen} onChange={(l) => { learnerRef.current = l; onChange(l) }} onClose={() => setAlbumOpen(null)} />}
       {feedbackOpen && <Feedback page={`practice · ${learner.mode} L${level}`} onClose={() => setFeedbackOpen(false)} />}
+      {saveOpen && guest && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4" role="dialog" aria-modal="true" aria-labelledby="save-title">
+          <div className="w-full max-w-md space-y-3 rounded-3xl bg-white p-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-2">
+              <h2 id="save-title" className="font-kids text-xl font-bold">Save {learner.display_name}’s stars</h2>
+              <button type="button" className="btn-secondary btn-sm" onClick={() => setSaveOpen(false)}>Close</button>
+            </div>
+            <SaveGuest accountId={guest.accountId} />
+            <p className="text-xs text-slate-500">This creates your account. Later, sign in with a link sent to this email, then add Face ID if you like.</p>
+          </div>
+        </div>
+      )}
       {helpOpen && <HelpGuide start={learner.mode} highlight={{ mode: learner.mode, level }} onClose={() => setHelpOpen(false)} />}
 
       <header className="relative z-30 mx-auto w-full max-w-5xl px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 sm:px-6">
@@ -840,13 +916,18 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-xl shadow-md sm:h-11 sm:w-11 sm:text-2xl">⭐</div>
             <div className="min-w-0">
               <h1 className="hidden font-kids text-2xl font-bold leading-tight sm:block">Language Stars</h1>
-              <button type="button" onClick={onExit} title="Switch learner"
+              <button type="button" onClick={leave} title="Switch learner"
                 className="inline-flex max-w-full items-center gap-1.5 truncate rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-sm font-bold text-indigo-700 hover:bg-indigo-100">
                 {avatarFor(learner)} {learner.display_name} <span className="text-indigo-400">▾</span>
               </button>
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {guest && (
+              <button type="button" onClick={() => setSaveOpen(true)} className="rounded-2xl bg-indigo-600 px-3 py-1.5 text-sm font-bold text-white shadow-md hover:bg-indigo-700" data-testid="guest-save">
+                💾 Save<span className="hidden sm:inline"> &amp; create account</span>
+              </button>
+            )}
             <div className="flex items-center gap-1 rounded-2xl border-2 border-amber-300 bg-white/95 px-2.5 py-1 shadow-sm" title="Lifetime stars">
               <span className="text-base">🌟</span>
               <span className="font-kids text-base font-bold sm:text-lg">{learner.lifetime_stars}</span>
@@ -859,23 +940,33 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
               <button type="button" className="chip h-9 w-9 justify-center px-0 text-base" aria-label="More" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>⋯</button>
               {menuOpen && <div className="fixed inset-0 z-40" aria-hidden="true" onClick={() => setMenuOpen(false)} />}
               {menuOpen && (
-                <div className="absolute right-0 z-50 mt-2 w-48 overflow-hidden rounded-2xl border border-slate-200 bg-white text-sm font-semibold shadow-xl" onClick={() => setMenuOpen(false)}>
-                  <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50" onClick={() => setProgressOpen(true)}>📈 My progress</button>
-                  <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50" onClick={() => setWallOpen(true)}>🖼️ Arrange my stickers</button>
-                  <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50" onClick={() => setAlbumOpen('stickers')}>📒 My sticker album</button>
-                  <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50" onClick={() => setAlbumOpen('passport')}>🛂 My passport</button>
-                  <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50" onClick={() => setAlbumOpen('goals')}>🎯 Quests &amp; badges</button>
-                  <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50" onClick={() => setHelpOpen(true)}>❓ How levels work</button>
-                  <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50" aria-pressed={holdToTalk} onClick={() => { chooseHold(!holdToTalk); setMenuOpen(false) }}>🗣️ Hold to talk (noisy room): {holdToTalk ? 'on' : 'off'}</button>
-                  <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50" onClick={() => { setFeedbackOpen(true); setMenuOpen(false) }}>💬 Send feedback</button>
-                  <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50"
+                <div className="absolute right-0 z-50 mt-2 max-h-[80dvh] w-60 overflow-y-auto rounded-2xl border border-slate-200 bg-white text-sm font-semibold shadow-xl" onClick={() => setMenuOpen(false)} data-testid="practice-menu">
+                  {guest && (
+                    <button type="button" className="block w-full bg-indigo-50 px-4 py-3 text-left text-indigo-900 hover:bg-indigo-100" onClick={() => setSaveOpen(true)}>💾 Save &amp; create account</button>
+                  )}
+                  <p className="px-4 pt-2 text-[11px] font-bold uppercase tracking-wide text-slate-400">Practice</p>
+                  <button type="button" className="block w-full px-4 py-2.5 text-left hover:bg-slate-50" aria-pressed={holdToTalk} onClick={() => { chooseHold(!holdToTalk); setMenuOpen(false) }}>🗣️ Hold to talk (noisy room): {holdToTalk ? 'on' : 'off'}</button>
+                  <button type="button" className="block w-full px-4 py-2.5 text-left hover:bg-slate-50" onClick={() => setProgressOpen(true)}>📈 My progress</button>
+                  <button type="button" className="block w-full px-4 py-2.5 text-left hover:bg-slate-50" onClick={() => setHelpOpen(true)}>❓ How levels work</button>
+                  <p className="border-t border-slate-100 px-4 pt-2 text-[11px] font-bold uppercase tracking-wide text-slate-400">Stickers &amp; rewards</p>
+                  <button type="button" className="block w-full px-4 py-2.5 text-left hover:bg-slate-50" onClick={() => setWallOpen(true)}>🖼️ Arrange my stickers</button>
+                  <button type="button" className="block w-full px-4 py-2.5 text-left hover:bg-slate-50" onClick={() => setAlbumOpen('stickers')}>📒 My sticker album</button>
+                  <button type="button" className="block w-full px-4 py-2.5 text-left hover:bg-slate-50" onClick={() => setAlbumOpen('passport')}>🛂 My passport</button>
+                  <button type="button" className="block w-full px-4 py-2.5 text-left hover:bg-slate-50" onClick={() => setAlbumOpen('goals')}>🎯 Quests &amp; badges</button>
+                  <p className="border-t border-slate-100 px-4 pt-2 text-[11px] font-bold uppercase tracking-wide text-slate-400">Help</p>
+                  <button type="button" className="block w-full px-4 py-2.5 text-left hover:bg-slate-50" onClick={() => { setFeedbackOpen(true); setMenuOpen(false) }}>💬 Send feedback or a problem</button>
+                  <button type="button" className="block w-full px-4 py-2.5 text-left hover:bg-slate-50" onClick={() => setLogOpen(true)}>📊 Speech log</button>
+                  <p className="border-t border-slate-100 px-4 pt-2 text-[11px] font-bold uppercase tracking-wide text-slate-400">Screen</p>
+                  <button type="button" className="block w-full px-4 py-2.5 text-left hover:bg-slate-50"
                     onClick={() => { const dark = document.documentElement.classList.contains('dark'); setThemeChoice(dark ? 'light' : 'dark'); setMenuOpen(false) }}>
                     {typeof document !== 'undefined' && document.documentElement.classList.contains('dark') ? '☀️ Light mode' : '🌙 Dark mode'}
                   </button>
-                  <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50" onClick={onExit}>{deviceMode ? '🏠 Home' : '🚪 Switch learner'}</button>
-                  <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50" onClick={() => setLogOpen(true)}>📊 Speech log</button>
-                  <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50"
+                  <button type="button" className="block w-full px-4 py-2.5 text-left hover:bg-slate-50"
                     onClick={() => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})}>⛶ Full screen</button>
+                  <div className="border-t border-slate-200">
+                    <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50" onClick={leave}>{deviceMode || guest ? '🏠 Home' : '🚪 Switch learner'}</button>
+                    {guest && <button type="button" className="block w-full px-4 py-3 text-left text-rose-700 hover:bg-rose-50" onClick={() => { noteLeft('Signed out'); guest.onSignOut() }}>🚪 Exit (sign out)</button>}
+                  </div>
                 </div>
               )}
             </div>
@@ -907,6 +998,7 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
             </div>
             <span className="text-xs font-bold text-indigo-700">Word {Math.min(index + 1, round.length || 1)} of {round.length || 10}</span>
           </div>
+          {guest && !challenge && <LevelBar level={level} top={top} onPick={tryLevel} />}
           <div className="h-2.5 w-full overflow-hidden rounded-full bg-indigo-100" aria-label="This round">
             <div className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-purple-500 to-amber-400 transition-all duration-300"
               style={{ width: `${Math.round(((index + 1) / (round.length || 10)) * 100)}%` }} />

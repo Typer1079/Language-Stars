@@ -1435,15 +1435,37 @@ test('a new device: type the learner’s name, tap Start, play as a guest, then 
   expect(state.learners).toHaveLength(1)
   expect(state.learners[0]).toMatchObject({ display_name: 'Olivia', kind: 'child', age_group: '5-6', mode: 'reading' })
   expect(state.rpcCalls.find((c) => c.name === 'accept_terms')?.body).toMatchObject({ is_adult: true, is_guardian: true })
-  // Back on Who's learning?: the safety card, starting with saving the progress.
+  // Guests: Save & create account is always in sight, any level can be tried between words, and the
+  // menu starts with Save and ends with Exit.
+  await expect(page.getByTestId('guest-save')).toBeVisible()
+  const bar = page.getByTestId('level-bar')
+  await bar.getByRole('button', { name: 'Harder level' }).click()
+  await expect(page.getByText(/^Level 2/).first()).toBeVisible()
+  await expect.poll(() => state.learners[0].reading_level).toBe(2)
+  await bar.getByRole('slider', { name: 'Level' }).focus()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  await expect(bar).toContainText('4')
+  await expect.poll(() => state.learners[0].reading_level).toBe(4)
+  await page.getByRole('button', { name: 'More' }).click()
+  const menu = page.getByTestId('practice-menu')
+  await expect(menu.getByRole('button').first()).toHaveText('💾 Save & create account')
+  await expect(menu.getByRole('button').last()).toHaveText('🚪 Exit (sign out)')
+  await menu.getByRole('button', { name: '💾 Save & create account' }).click()
+  await expect(page.getByRole('dialog', { name: 'Save Olivia’s stars' })).toBeVisible()
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
+  // Leaving mid-round is noted for Admin (with the round's log).
   await page.getByTitle('Switch learner').click()
+  await expect.poll(() => state.rpcCalls.find((c) => c.name === 'report_problem' && (c.body as { r: { kind: string } }).r.kind === 'left')?.body).toBeTruthy()
+  // Back on Who's learning?: the safety card, starting with saving the progress.
   const card = page.getByTestId('safety-card')
   await expect(card).toContainText('Keep Olivia’s stars safe')
   await expect(card).toContainText('Save with your email')
   await expect(page.getByRole('button', { name: '⚙️ Account' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '🚪 Exit' })).toBeVisible()
   await card.getByLabel('Your email').fill('parent@example.com')
   await card.getByRole('button', { name: 'Save' }).click()
-  await expect(card).toContainText('tap the link to finish saving')
+  await expect(card).toContainText('tap the link to finish')
   expect(state.savedEmail).toBe('parent@example.com')
 })
 
@@ -1498,6 +1520,11 @@ test('admin can email one account, from a template, with a preview and a history
   expect(state.rpcCalls.find((c) => c.name === 'admin_send_email')?.body).toMatchObject({ target: 'u2', subject: 'We fixed the problem you reported' })
   await dialog.getByRole('button', { name: 'Close' }).click()
   await expect(page.getByTestId('admin-emails')).toContainText('Welcome, here’s how a round works')
+  // Guests: how far each got and where they stopped.
+  const guests = page.getByTestId('admin-guests')
+  await expect(guests.getByRole('list', { name: 'Guest funnel' })).toContainText('2Started')
+  await expect(guests).toContainText('Went home at word 3 of 10')
+  await expect(guests).toContainText('Saved with an email')
 })
 
 test('the unsubscribe link in a tips email turns tips off; Account can turn them back on and lock kids’ profiles', async ({ page }) => {

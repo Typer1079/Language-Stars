@@ -6,7 +6,7 @@ import { formatDateTimeLong } from './format'
  * the admin can see a list, copy it and fix things. Never names, emails or audio. Best effort:
  * a report that can't be sent is dropped and never gets in the learner's way.
  */
-export type ProblemKind = 'error' | 'stuck' | 'skipped' | 'gave_up' | 'mic'
+export type ProblemKind = 'error' | 'stuck' | 'skipped' | 'gave_up' | 'mic' | 'left'
 
 export interface ProblemDraft {
   kind: ProblemKind
@@ -29,6 +29,10 @@ export interface ProblemReport extends Required<Omit<ProblemDraft, 'learner_id'>
   learner: string | null
   learner_kind: string | null
   reporter: string | null
+  /** Sent by a guest ("Start" without an account; update 024). */
+  guest?: boolean
+  /** That guest later saved with an email. */
+  guest_saved?: boolean
 }
 
 const MAX_PER_SESSION = 25
@@ -110,6 +114,7 @@ const KIND_LABEL: Record<ProblemKind, string> = {
   skipped: 'Skipped after trying',
   gave_up: 'Coach gave up',
   mic: 'Microphone problem',
+  left: 'Guest left mid-round',
 }
 export const kindLabel = (k: string) => KIND_LABEL[k as ProblemKind] ?? k
 
@@ -118,7 +123,7 @@ export function problemsToText(list: ProblemReport[], heading: string): string {
   const fmt = (iso: string) => formatDateTimeLong(iso)
   const lines = [`Language Stars problem reports — ${heading} — ${list.length} report${list.length === 1 ? '' : 's'} (copied ${fmt(new Date().toISOString())})`]
   list.forEach((p, i) => {
-    lines.push('', `#${i + 1} ${kindLabel(p.kind).toUpperCase()} · ${fmt(p.created_at)}${p.resolved_at ? ' · marked fixed' : ''}`)
+    lines.push('', `#${i + 1} ${kindLabel(p.kind).toUpperCase()} · ${fmt(p.created_at)}${p.resolved_at ? ' · marked fixed' : ''}${p.guest ? (p.guest_saved ? ' · guest (saved)' : ' · guest') : ''}`)
     const where = [p.mode, p.level ? `L${p.level}` : null].filter(Boolean).join(' ')
     if (where || p.learner) lines.push(`Where: ${where || '—'}${p.learner ? ` · learner ${p.learner}${p.learner_kind ? ` (${p.learner_kind})` : ''}` : ''}${p.seconds != null ? ` · ${p.seconds}s on item` : ''}`)
     if (p.item) lines.push(`${p.kind === 'error' ? 'Screen' : 'Target'}: ${p.item}`)

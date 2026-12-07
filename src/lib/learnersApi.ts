@@ -527,3 +527,29 @@ export async function adminNextStepStats(): Promise<{ steps: Record<string, { se
   const { _unsubscribed, ...steps } = raw
   return { steps: steps as Record<string, { sent: number; last: string }>, unsubscribed: Number(_unsubscribed ?? 0) }
 }
+
+// ---- Guests (database update 024) ------------------------------------------------------------------
+
+export interface GuestRow {
+  id: string
+  started_at: string
+  saved: boolean
+  mode: string | null
+  level: number | null
+  stars: number
+  rounds: number
+  words: number
+  minutes: number
+  last_active: string
+  reports: number
+  kinds: string[]
+  last_report: { kind: string; detail: string | null; item: string | null; at: string } | null
+  device: string | null
+}
+
+/** Admin: guests who started in the last `days` days, newest first (no names or emails). */
+export async function adminGuests(days = 14): Promise<GuestRow[]> {
+  const { data, error } = await supabase.rpc('admin_guests', { days })
+  if (error) throw new Error(error.message)
+  return (data as GuestRow[] | null) ?? []
+}

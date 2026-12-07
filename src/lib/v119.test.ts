@@ -48,3 +48,20 @@ describe('Iris never leaves the microphone waiting', () => {
     vi.useRealTimers()
   })
 })
+
+describe('guests in Admin', async () => {
+  const { guestFunnel, stoppedAt } = await import('./guests')
+  const row = (o: Partial<import('./learnersApi').GuestRow>) => ({ id: 'abc123', started_at: '', saved: false, mode: 'reading', level: 1, stars: 0, rounds: 0, words: 0, minutes: 0, last_active: '', reports: 0, kinds: [], last_report: null, device: null, ...o })
+  it('the funnel counts each stage', () => {
+    const f = guestFunnel([row({}), row({ stars: 3 }), row({ stars: 9, rounds: 1, words: 9 }), row({ stars: 20, rounds: 2, words: 18, saved: true })])
+    expect(f.map((x) => x.n)).toEqual([4, 3, 2, 1, 1])
+  })
+  it('says where each guest stopped', () => {
+    expect(stoppedAt(row({}))).toBe('Never said a word')
+    expect(stoppedAt(row({ reports: 1, last_report: { kind: 'mic', detail: null, item: null, at: '' } }))).toBe('Never said a word (Microphone problem)')
+    expect(stoppedAt(row({ stars: 2, reports: 1, last_report: { kind: 'left', detail: 'Went home at word 3 of 10', item: null, at: '' } }))).toBe('Went home at word 3 of 10')
+    expect(stoppedAt(row({ stars: 2 }))).toBe('Said 2 words, didn’t finish round 1')
+    expect(stoppedAt(row({ rounds: 2, stars: 15 }))).toBe('2 rounds, then stopped')
+    expect(stoppedAt(row({ saved: true }))).toBe('Saved with an email')
+  })
+})

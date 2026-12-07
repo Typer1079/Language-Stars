@@ -18,6 +18,7 @@ const KINDS: { kind: ProblemKind; icon: string; short: string; tone: string }[] 
   { kind: 'skipped', icon: '⏭️', short: 'Skipped', tone: 'bg-sky-100 text-sky-800' },
   { kind: 'gave_up', icon: '🙋', short: 'Coach gave up', tone: 'bg-violet-100 text-violet-800' },
   { kind: 'mic', icon: '🎤', short: 'Microphone', tone: 'bg-slate-200 text-slate-800' },
+  { kind: 'left', icon: '🚪', short: 'Guest left', tone: 'bg-orange-100 text-orange-800' },
 ]
 const kindInfo = (k: string) => KINDS.find((x) => x.kind === k) ?? KINDS[0]
 const modeIcon = (m: string | null) => (m ? subject(m).icon : '')
@@ -234,6 +235,7 @@ export function AdminProblems() {
                   {st.tab === 'todo' ? 'To do' : st.tab === 'sent' ? 'Sent to fix' : 'Done'}
                 </span>
                 <span className={`rounded-full px-2 py-0.5 font-bold ${k.tone}`}>{k.icon} {k.short}</span>
+                {p.guest && <span className="rounded-full bg-indigo-100 px-2 py-0.5 font-bold text-indigo-800">{p.guest_saved ? 'Guest · saved' : 'Guest'}</span>}
                 {p.mode && <span className="font-semibold text-slate-700">{modeIcon(p.mode)} {subject(p.mode).shortLabel} L{p.level ?? '?'}</span>}
                 <span className="text-slate-500">· {when(p.created_at)}</span>
                 {p.seconds != null && p.kind !== 'error' && <span className="text-slate-500">· {p.seconds}s on it</span>}

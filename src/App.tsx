@@ -177,6 +177,14 @@ export default function App() {
     return () => { live = false }
   }, [statusToken, statusEmail, refresh])
 
+  /** Sign out. A guest's stars exist only in this sign-in, so they're asked first. */
+  const signOut = async () => {
+    if (guest && !window.confirm('Exit without saving? The stars from this try can’t be brought back. Tap Cancel, then Save, to keep them.')) return
+    await flush()
+    await supabase.auth.signOut()
+    setView('picker')
+  }
+
   // This device has an account: next time, open on Sign in instead of "Try it now".
   const isPermanent = Boolean(session && !session.user.is_anonymous)
   useEffect(() => { if (isPermanent) local.set(KEYS.returning, '1') }, [isPermanent])
@@ -426,7 +434,8 @@ export default function App() {
 
   const active = learners.find((l) => l.id === activeId)
   if (view === 'practice' && active) {
-    return <Practice learner={active} onChange={updateLearner} onExit={exitPractice} saveStatus={saveStatus} onActivity={touch} />
+    return <Practice learner={active} onChange={updateLearner} onExit={exitPractice} saveStatus={saveStatus} onActivity={touch}
+      guest={guest ? { accountId: session.user.id, onSignOut: () => void signOut() } : undefined} />
   }
   if (view === 'admin' && isAdmin) return <Admin onBack={() => setView('picker')} />
   if (view === 'account') {
@@ -480,12 +489,7 @@ export default function App() {
         onUnlockKids={(pending) => { setPendingAdd(pending?.length ? pending : null); setEnrollMode('choose'); setView(aal.hasMfa ? 'mfa-challenge' : 'mfa-enroll') }}
         onAccount={() => setView('account')}
         onAdmin={isAdmin ? () => setView('admin') : undefined}
-        onSignOut={async () => {
-          // A guest's stars exist only in this sign-in: signing out loses them.
-          if (guest && !window.confirm('Sign out without saving? The stars from this try can’t be brought back. Save with your email first to keep them.')) return
-          await flush()
-          await supabase.auth.signOut()
-        }}
+        onSignOut={() => void signOut()}
         account={{ id: session.user.id, createdAt: session.user.created_at, startedAsGuest: Boolean(session.user.user_metadata?.guest) }}
       />
     </>

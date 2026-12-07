@@ -84,7 +84,7 @@ export default function LearnerPicker(p: Props) {
           {install.canPrompt && <button type="button" className="chip border-indigo-300 text-indigo-800" onClick={() => void promptInstall()}>📲 Install app</button>}
           {p.onAdmin && <button type="button" className="chip" onClick={p.onAdmin}>📊 Admin</button>}
           {!p.guest && <button type="button" className="chip" onClick={p.onAccount}>⚙️ Account</button>}
-          <button type="button" className="chip" onClick={p.onSignOut}>🚪 Sign out</button>
+          <button type="button" className="chip" onClick={p.onSignOut}>{p.guest ? '🚪 Exit' : '🚪 Sign out'}</button>
         </div>
       </div>
 

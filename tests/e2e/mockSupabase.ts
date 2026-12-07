@@ -231,6 +231,10 @@ export async function mockSupabase(page: Page, init: Partial<MockState> = {}): P
           return json('e')
         }
         case 'admin_sent_emails': return json((state.sentEmails ?? []).filter((e) => !body?.target || e.user_id === body.target))
+        case 'admin_guests': return json([
+          { id: 'g1a2b3', started_at: '2026-12-06T20:00:00Z', saved: false, mode: 'reading', level: 1, stars: 2, rounds: 0, words: 0, minutes: 0, last_active: '2026-12-06T20:04:00Z', reports: 1, kinds: ['left'], last_report: { kind: 'left', detail: 'Went home at word 3 of 10', item: 'cat', at: '2026-12-06T20:04:00Z' }, device: 'iPhone · iOS 18.7 · Safari' },
+          { id: 'g4d5e6', started_at: '2026-12-05T18:00:00Z', saved: true, mode: 'reading', level: 2, stars: 24, rounds: 2, words: 19, minutes: 9, last_active: '2026-12-05T18:20:00Z', reports: 0, kinds: [], last_report: null, device: null },
+        ])
         case 'admin_next_step_stats': return json({ welcome: { sent: 3, last: '2026-12-01' }, _unsubscribed: 1 })
         case 'is_admin': return json(state.admin)
         case 'my_ranks': return json({})

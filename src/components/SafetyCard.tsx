@@ -1,10 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { faceIdMessage, faceIdSupported, listPasskeys, setUpFaceId, wasCancelled } from '../lib/faceid'
 import { setKidsLocked } from '../lib/learnersApi'
 import { supabase } from '../lib/supabase'
 import { local } from '../lib/storage'
 import type { Learner } from '../lib/types'
 import { safetySteps } from '../lib/safety'
+import { SaveGuest } from './SaveGuest'
 
 function Row({ ok, title, sub, children }: { ok: boolean; title: string; sub?: string; children?: React.ReactNode }) {
   return (
@@ -44,11 +45,6 @@ export function SafetyCard({ accountId, guest, learners, kidsLocked, verified, o
   const [passkeys, setPasskeys] = useState(0)
   const [factors, setFactors] = useState({ totp: false, webauthn: false })
   const [later, setLater] = useState(() => Number(local.get(LATER_KEY(accountId)) ?? 0) > Date.now())
-  const [email, setEmail] = useState('')
-  // Remembered (per account) so it survives the reload that saving causes.
-  const sentKey = `guest-save-sent.${accountId}`
-  const [sent, setSentState] = useState(() => local.get(sentKey) ?? '')
-  const setSent = (v: string) => { setSentState(v); local.set(sentKey, v) }
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [needVerify, setNeedVerify] = useState(false)
@@ -73,17 +69,6 @@ export function SafetyCard({ accountId, guest, learners, kidsLocked, verified, o
   const total = Object.keys(done).length
   if (!guest && (later || count === total || !played)) return null
 
-  const saveEmail = async (e: FormEvent) => {
-    e.preventDefault()
-    const to = email.trim()
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return setMsg('Type a full email address.')
-    setBusy(true)
-    setMsg('')
-    const { error } = await supabase.auth.updateUser({ email: to }, { emailRedirectTo: window.location.origin + import.meta.env.BASE_URL })
-    setBusy(false)
-    if (error) return setMsg(/registered|exists|already/i.test(error.message) ? 'That email already has an account. Sign in to it instead (your guest stars stay on this device until then).' : 'Couldn’t send the email. Check the address and try again.')
-    setSent(to)
-  }
   const addPasskey = async () => {
     setBusy(true)
     setMsg('')
@@ -123,15 +108,7 @@ export function SafetyCard({ accountId, guest, learners, kidsLocked, verified, o
         <Row ok={done.email} title={guest ? 'Save with your email' : 'Saved with your email'} sub="Keeps stars if this phone is lost or cleared. Same account, nothing starts over." />
         {guest && !done.email && (
           <li className="pb-3">
-            {sent ? (
-              <p role="status" className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Check <b>{sent}</b> and tap the link to finish saving. Keep this page open on this device.</p>
-            ) : (
-              <form onSubmit={saveEmail} className="flex gap-2">
-                <label className="sr-only" htmlFor="save-email">Your email</label>
-                <input id="save-email" type="email" className="input min-w-0 flex-1" placeholder="you@example.com" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-                <button className="btn-primary shrink-0" disabled={busy}>{busy ? 'Sending…' : 'Save'}</button>
-              </form>
-            )}
+            <SaveGuest accountId={accountId} compact />
           </li>
         )}
         <Row ok={done.passkey} title="Add Face ID or a passkey" sub={canSecure ? 'Sign in with a look. About 20 seconds.' : 'After saving with your email.'}>

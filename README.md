@@ -184,6 +184,7 @@ Run each file once, in order, in Supabase → SQL Editor. All are safe to run ag
 | 015 | `subjects` list; the app saves levels to `learner_subjects` (copied back to the old columns) |
 | 016 | paid plans (`account_plans`), inactivity reminder emails, paying accounts never paused |
 | 017–022 | more languages, language ranks, level-save fix, quests and badges, family goals, feedback and email alerts |
+| 024 | see how guests get on: "Guest left" reports, guests marked in Problems, Admin › Guests |
 | 023 | "Try it now" guests, kids' profiles locked from the safety checklist, words that come back for review, emails to families (Admin › Email, next-step tips) |
 
 ## Inactivity reminders and paid plans

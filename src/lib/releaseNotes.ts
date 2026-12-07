@@ -12,6 +12,17 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.20.0',
+    date: '2026-12-06',
+    title: 'Guests can look around, save, and exit',
+    items: [
+      '🎚️ Trying it without an account? Slide the level bar (or tap − and +) between words to see any level.',
+      '💾 Save & create account is always at the top while you try it, and in the ⋯ menu.',
+      '🚪 Exit (sign out) is at the bottom of the ⋯ menu, and Exit on Who’s learning?.',
+      '📋 The ⋯ menu is in order: practice first, then stickers, help, the screen, and leaving.',
+    ],
+  },
+  {
     version: '1.19.2',
     date: '2026-12-06',
     title: 'Listening starts after Start',
