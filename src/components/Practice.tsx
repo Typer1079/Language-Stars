@@ -941,19 +941,20 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
               {menuOpen && <div className="fixed inset-0 z-40" aria-hidden="true" onClick={() => setMenuOpen(false)} />}
               {menuOpen && (
                 <div className="absolute right-0 z-50 mt-2 max-h-[80dvh] w-60 overflow-y-auto rounded-2xl border border-slate-200 bg-white text-sm font-semibold shadow-xl" onClick={() => setMenuOpen(false)} data-testid="practice-menu">
-                  {guest && (
-                    <button type="button" className="block w-full bg-indigo-50 px-4 py-3 text-left text-indigo-900 hover:bg-indigo-100" onClick={() => setSaveOpen(true)}>💾 Save &amp; create account</button>
-                  )}
-                  <p className="px-4 pt-2 text-[11px] font-bold uppercase tracking-wide text-slate-400">Practice</p>
-                  <button type="button" className="block w-full px-4 py-2.5 text-left hover:bg-slate-50" aria-pressed={holdToTalk} onClick={() => { chooseHold(!holdToTalk); setMenuOpen(false) }}>🗣️ Hold to talk (noisy room): {holdToTalk ? 'on' : 'off'}</button>
+                  <p className="px-4 pt-2 text-[11px] font-bold uppercase tracking-wide text-slate-400">Home</p>
+                  <button type="button" className="block w-full px-4 py-2.5 text-left hover:bg-slate-50" onClick={leave}>{deviceMode || guest ? '🏠 Home' : '🏠 Home (switch learner)'}</button>
+                  {guest && <button type="button" className="block w-full px-4 py-2.5 text-left text-rose-700 hover:bg-rose-50" onClick={() => { noteLeft('Signed out'); guest.onSignOut() }}>🚪 Exit (sign out)</button>}
+                  {guest && <button type="button" className="block w-full bg-indigo-50 px-4 py-2.5 text-left text-indigo-900 hover:bg-indigo-100" onClick={() => setSaveOpen(true)}>💾 Save &amp; create account</button>}
                   <button type="button" className="block w-full px-4 py-2.5 text-left hover:bg-slate-50" onClick={() => setProgressOpen(true)}>📈 My progress</button>
-                  <button type="button" className="block w-full px-4 py-2.5 text-left hover:bg-slate-50" onClick={() => setHelpOpen(true)}>❓ How levels work</button>
+                  <p className="border-t border-slate-100 px-4 pt-2 text-[11px] font-bold uppercase tracking-wide text-slate-400">Practice</p>
+                  <button type="button" className="block w-full px-4 py-2.5 text-left hover:bg-slate-50" aria-pressed={holdToTalk} onClick={() => { chooseHold(!holdToTalk); setMenuOpen(false) }}>🗣️ Hold to talk (noisy room): {holdToTalk ? 'on' : 'off'}</button>
                   <p className="border-t border-slate-100 px-4 pt-2 text-[11px] font-bold uppercase tracking-wide text-slate-400">Stickers &amp; rewards</p>
                   <button type="button" className="block w-full px-4 py-2.5 text-left hover:bg-slate-50" onClick={() => setWallOpen(true)}>🖼️ Arrange my stickers</button>
                   <button type="button" className="block w-full px-4 py-2.5 text-left hover:bg-slate-50" onClick={() => setAlbumOpen('stickers')}>📒 My sticker album</button>
                   <button type="button" className="block w-full px-4 py-2.5 text-left hover:bg-slate-50" onClick={() => setAlbumOpen('passport')}>🛂 My passport</button>
                   <button type="button" className="block w-full px-4 py-2.5 text-left hover:bg-slate-50" onClick={() => setAlbumOpen('goals')}>🎯 Quests &amp; badges</button>
                   <p className="border-t border-slate-100 px-4 pt-2 text-[11px] font-bold uppercase tracking-wide text-slate-400">Help</p>
+                  <button type="button" className="block w-full px-4 py-2.5 text-left hover:bg-slate-50" onClick={() => setHelpOpen(true)}>❓ How levels work</button>
                   <button type="button" className="block w-full px-4 py-2.5 text-left hover:bg-slate-50" onClick={() => { setFeedbackOpen(true); setMenuOpen(false) }}>💬 Send feedback or a problem</button>
                   <button type="button" className="block w-full px-4 py-2.5 text-left hover:bg-slate-50" onClick={() => setLogOpen(true)}>📊 Speech log</button>
                   <p className="border-t border-slate-100 px-4 pt-2 text-[11px] font-bold uppercase tracking-wide text-slate-400">Screen</p>
@@ -963,10 +964,6 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
                   </button>
                   <button type="button" className="block w-full px-4 py-2.5 text-left hover:bg-slate-50"
                     onClick={() => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})}>⛶ Full screen</button>
-                  <div className="border-t border-slate-200">
-                    <button type="button" className="block w-full px-4 py-3 text-left hover:bg-slate-50" onClick={leave}>{deviceMode || guest ? '🏠 Home' : '🚪 Switch learner'}</button>
-                    {guest && <button type="button" className="block w-full px-4 py-3 text-left text-rose-700 hover:bg-rose-50" onClick={() => { noteLeft('Signed out'); guest.onSignOut() }}>🚪 Exit (sign out)</button>}
-                  </div>
                 </div>
               )}
             </div>

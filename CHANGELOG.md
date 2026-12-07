@@ -2,6 +2,12 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.20.1 — 2026-12-06
+No database update.
+- ⋯ menu: a **Home** section first (🏠 Home, then for guests 🚪 Exit (sign out) and 💾 Save & create
+  account, then 📈 My progress); Practice is Hold to talk; ❓ How levels work moved to Help. The
+  separate leave block at the bottom is gone. Non-guests see "🏠 Home (switch learner)".
+
 ## 1.20.0 — 2026-12-06
 **Database update 024** (`supabase/migrations/024_guest_insights.sql`).
 - Guests, in practice: a **level bar** (`LevelBar`: − / slider / +; letting go starts a round at that

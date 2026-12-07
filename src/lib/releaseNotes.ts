@@ -12,6 +12,14 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.20.1',
+    date: '2026-12-06',
+    title: 'The ⋯ menu starts with the basics',
+    items: [
+      '🏠 The ⋯ menu starts with Home: Home, Exit (when trying it without an account), Save & create account, and My progress. How levels work moved to Help.',
+    ],
+  },
+  {
     version: '1.20.0',
     date: '2026-12-06',
     title: 'Guests can look around, save, and exit',
