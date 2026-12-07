@@ -2,7 +2,7 @@ import { isWordMatch } from './match'
 import { answersFor, closeness, fitsAnswer, isLanguageAnswer } from './languageMatch'
 import { levelItems, type PracticeItem } from './progress'
 import { soundPieces, soundsLike } from './pronounce'
-import { canFilterNoise, createRecognition, filteredMicOk, getCleanMicTrack, noFilteredMic, releaseCleanMic, speakSegments, cancelSpeech, hasVoice, IS_IOS, languageVoice, type RecognitionLike, type VoiceSegment } from './speech'
+import { canFilterNoise, createRecognition, getCleanMicTrack, releaseCleanMic, speakSegments, cancelSpeech, hasVoice, IS_IOS, languageVoice, type RecognitionLike, type VoiceSegment } from './speech'
 import type { Mode } from './types'
 import { ENCOURAGING_NICKNAMES } from './wordBanks'
 import { wordHelp } from './phonics'
@@ -415,13 +415,12 @@ export class PracticeEngine {
       this.languageUnavailable(r, 'no words for 12 s')
       return
     }
-    // Listening through the noise-filtered microphone and nothing comes back: some Chrome versions
-    // hear nothing through it. Use the plain microphone from now on (on this device).
+    // Listening through the noise-filtered microphone and nothing comes back: try the plain
+    // microphone for the rest of this visit (not remembered: a quiet learner looks the same).
     if (this.cleanTrack && !isLocal(r)) {
       this.hooks.log('MIC_FILTER', 'off (no words came back through it)')
       this.dropCleanMic()
       this.cleanMicTried = true
-      noFilteredMic()
     } else if (this.silentRuns >= 2) this.trouble('quiet')
     // A fresh recognizer often fixes a stuck one (iPhone).
     r.onend = null
@@ -923,7 +922,8 @@ export class PracticeEngine {
       return
     }
     const now = Date.now()
-    const noisy = words(top) > words(item.target) + 4
+    // Three or more words beyond the target is someone else talking (a TV, people nearby).
+    const noisy = words(top) >= words(item.target) + 3
     if (noisy) this.noisyMisses = [...this.noisyMisses.filter((t) => now - t < 15000), now]
     if (noisy && this.noisyMisses.length >= 2) {
       this.hooks.log('NOISY', `"${top.slice(0, 60)}"`)
@@ -1239,7 +1239,7 @@ export class PracticeEngine {
       return
     }
     // First time: get the noise-suppressed microphone, then start (falls back to the normal mic).
-    if (!isLocal(r) && canFilterNoise() && filteredMicOk() && !this.cleanMicTried) {
+    if (!isLocal(r) && canFilterNoise() && !this.cleanMicTried) {
       this.cleanMicTried = true
       void getCleanMicTrack().then((t) => {
         this.cleanTrack = t

@@ -2,6 +2,17 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.20.4 — 2026-12-06
+No database update.
+- Practice header: a sign-out (power) button next to ⋯ for everyone except linked learner devices
+  (guests get the "exit without saving?" question first).
+- Reports from 1.20.3 (Mac · Chrome, Reading): words do come back through the filtered microphone
+  (the background: "Moments going to ask", "Back to each other"), so 1.20.3's switch to the plain
+  microphone was a false lead; after it the plain microphone heard nothing either. The switch now
+  lasts only for the visit, and the remembered setting is cleared. What's left is background speech
+  being picked up instead of a quiet learner's single word: a transcript 3+ words longer than the
+  target now counts as background talk (was 5+), so Hold to talk is offered after two of those.
+
 ## 1.20.3 — 2026-12-06
 No database update (but run 024: without it, "Guest left" reports arrive as APP ERROR).
 - From the reports of Dec 6 (Mac · Chrome, Reading, 1.19.1–1.20.2): every log shows MIC_STARTED and

@@ -53,6 +53,8 @@ interface Props {
   deviceMode?: boolean
   /** Playing as a guest ("Start" without an account): save, try any level, exit. */
   guest?: { accountId: string; onSignOut: () => void }
+  /** Sign out (signed-in families; guests use guest.onSignOut). */
+  onSignOut?: () => void
 }
 
 /**
@@ -95,7 +97,7 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(n
 /** Clean answers in a row before each one earns a bonus star. */
 const COMBO_DOUBLE = 5
 
-export default function Practice({ learner, onChange, onExit, saveStatus, onActivity, deviceMode = false, guest }: Props) {
+export default function Practice({ learner, onChange, onExit, saveStatus, onActivity, deviceMode = false, guest, onSignOut }: Props) {
   const [round, setRound] = useState<PracticeItem[]>([])
   const [index, setIndex] = useState(0)
   const [feedback, setFeedback] = useState<{ title: string; sub: string; tone: Tone }>({ title: 'Say the word out loud!', sub: `Press ${isMac ? 'Return' : 'Enter'} or tap Listen Now`, tone: 'neutral' })
@@ -939,6 +941,12 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
               className="flex items-center gap-1 rounded-2xl bg-gradient-to-r from-fuchsia-500 to-purple-600 px-2.5 py-1.5 font-kids text-sm font-bold text-white shadow-md hover:from-fuchsia-600 hover:to-purple-700">
               🏪<span className="hidden sm:inline"> Stickers</span> <span className="rounded-full bg-white/25 px-1.5 text-xs">{learner.spendable_stars}⭐</span>
             </button>
+            {(guest || onSignOut) && (
+              <button type="button" className="chip h-9 w-9 justify-center px-0" aria-label="Sign out" title="Sign out" data-testid="sign-out"
+                onClick={() => { noteLeft('Signed out'); if (guest) guest.onSignOut(); else onSignOut?.() }}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 3v8" /><path d="M6.3 6.6a8 8 0 1 0 11.4 0" /></svg>
+              </button>
+            )}
             <div className="relative">
               <button type="button" className="chip h-9 w-9 justify-center px-0 text-base" aria-label="More" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>⋯</button>
               {menuOpen && <div className="fixed inset-0 z-40" aria-hidden="true" onClick={() => setMenuOpen(false)} />}

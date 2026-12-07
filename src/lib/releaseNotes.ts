@@ -12,6 +12,15 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.20.4',
+    date: '2026-12-06',
+    title: 'Sign out from any learner screen',
+    items: [
+      '⏻ A sign-out button sits next to ⋯ on every practice screen.',
+      '🗣️ When a TV or other people are being picked up instead of the learner, Hold to talk is offered sooner.',
+    ],
+  },
+  {
     version: '1.20.3',
     date: '2026-12-06',
     title: 'A microphone that hears nothing gets fixed by itself',

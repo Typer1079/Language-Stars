@@ -1549,3 +1549,11 @@ test('the unsubscribe link in a tips email turns tips off; Account can turn them
   await expect(box).toContainText('Kids’ profiles are locked')
   expect(state.kidsLocked).toBe(true)
 })
+
+test('every practice screen has a sign-out button that signs out', async ({ page }) => {
+  await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan' })] })
+  await signIn(page)
+  await page.getByRole('button', { name: 'Play as Ethan' }).click()
+  await page.getByTestId('sign-out').click()
+  await expect(page.locator('#email')).toBeVisible()
+})

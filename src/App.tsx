@@ -435,7 +435,8 @@ export default function App() {
   const active = learners.find((l) => l.id === activeId)
   if (view === 'practice' && active) {
     return <Practice learner={active} onChange={updateLearner} onExit={exitPractice} saveStatus={saveStatus} onActivity={touch}
-      guest={guest ? { accountId: session.user.id, onSignOut: () => void signOut() } : undefined} />
+      guest={guest ? { accountId: session.user.id, onSignOut: () => void signOut() } : undefined}
+      onSignOut={() => void signOut()} />
   }
   if (view === 'admin' && isAdmin) return <Admin onBack={() => setView('picker')} />
   if (view === 'account') {
