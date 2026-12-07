@@ -2,6 +2,21 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.20.3 — 2026-12-06
+No database update (but run 024: without it, "Guest left" reports arrive as APP ERROR).
+- From the reports of Dec 6 (Mac · Chrome, Reading, 1.19.1–1.20.2): every log shows MIC_STARTED and
+  MIC_AUDIO and never a single HEARD, while Iris restarted listening every 7–10 s. The recognizer was
+  getting sound in but sending no words back, and the 12 s no-words check never ran out because each
+  restart reset it.
+  - The no-words timer now runs across listening sessions (armed once, cleared only by a result).
+  - When it runs out while listening through the noise-filtered microphone track
+    (`recognition.start(track)`), the filtered track is dropped, the plain microphone is used, and the
+    device remembers it (`language-stars.mic-filter-off`). Otherwise as before: a fresh recognizer, then
+    microphone help the second time.
+  - The filtered track is switched on (`enabled = true`) before every start, so a pop-up that muted it
+    can't leave the recognizer fed with silence.
+- "Guest left" is sent once per round (window switches on a computer hid the page again and again).
+
 ## 1.20.2 — 2026-12-06
 No database update.
 - Regression from 1.19.2: `speakSegments` gave up on a line that hadn't started after 2.5 s. Chrome's

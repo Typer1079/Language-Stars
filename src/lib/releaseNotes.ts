@@ -12,6 +12,15 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.20.3',
+    date: '2026-12-06',
+    title: 'A microphone that hears nothing gets fixed by itself',
+    items: [
+      '🎤 Reading on a computer: if the microphone is on but no words come back for 12 seconds, Iris now notices (before, Iris stepping in kept resetting the check) and switches to the plain microphone, which this device then keeps using.',
+      '📋 “Guest left” is noted once a round, not every time the window is switched.',
+    ],
+  },
+  {
     version: '1.20.2',
     date: '2026-12-06',
     title: 'The microphone listens again from the first word',

@@ -76,6 +76,15 @@ let cleanTrack: MediaStreamTrack | null = null
 let pending: Promise<MediaStreamTrack | null> | null = null
 
 /** True where the recognizer can take a microphone track (unprefixed SpeechRecognition, not iOS). */
+const NO_FILTER_KEY = 'language-stars.mic-filter-off'
+/** The noise-filtered microphone brought back no words on this device before: don't use it. */
+export function filteredMicOk(): boolean {
+  try { return localStorage.getItem(NO_FILTER_KEY) !== '1' } catch { return true }
+}
+export function noFilteredMic() {
+  try { localStorage.setItem(NO_FILTER_KEY, '1') } catch { /* private mode */ }
+}
+
 export function canFilterNoise(): boolean {
   return !IS_IOS && typeof window !== 'undefined' && 'SpeechRecognition' in window && Boolean(navigator.mediaDevices?.getUserMedia)
 }

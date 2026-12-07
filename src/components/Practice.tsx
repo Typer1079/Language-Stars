@@ -784,10 +784,13 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
    * Guests: note when they leave in the middle of a round (Admin › Problems, "Guest left"), with the
    * round's log, so it's clear where people stop and whether the microphone was hearing them.
    */
+  const leftNoted = useRef<PracticeItem[] | null>(null)
   const noteLeft = (how: string) => {
     if (!guest || roundDone) return
     const n = roundRef.current.length
-    if (!n) return
+    // Once a round: switching windows on a computer hides the page again and again.
+    if (!n || leftNoted.current === roundRef.current) return
+    leftNoted.current = roundRef.current
     problemRef.current('left', `${how} at word ${indexRef.current + 1} of ${n} · ${roundLog.current.clean} said this round · ${learnerRef.current.lifetime_stars} stars so far`)
   }
   const noteLeftRef = useRef(noteLeft)

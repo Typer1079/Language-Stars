@@ -2,7 +2,7 @@ import { isWordMatch } from './match'
 import { answersFor, closeness, fitsAnswer, isLanguageAnswer } from './languageMatch'
 import { levelItems, type PracticeItem } from './progress'
 import { soundPieces, soundsLike } from './pronounce'
-import { canFilterNoise, createRecognition, getCleanMicTrack, releaseCleanMic, speakSegments, cancelSpeech, hasVoice, IS_IOS, languageVoice, type RecognitionLike, type VoiceSegment } from './speech'
+import { canFilterNoise, createRecognition, filteredMicOk, getCleanMicTrack, noFilteredMic, releaseCleanMic, speakSegments, cancelSpeech, hasVoice, IS_IOS, languageVoice, type RecognitionLike, type VoiceSegment } from './speech'
 import type { Mode } from './types'
 import { ENCOURAGING_NICKNAMES } from './wordBanks'
 import { wordHelp } from './phonics'
@@ -141,6 +141,8 @@ export class PracticeEngine {
   private troubleShown = new Set<string>()
   /** Sound is coming in but no words at all (iPhone Home Screen app after Iris talks, or a silent language). */
   private silentTimer: ReturnType<typeof setTimeout> | undefined
+  /** The no-words timer is running; it keeps running across the many short listening sessions. */
+  private silentArmed = false
   private silentRuns = 0
   private holdMode = false
   /** Hold to talk was turned on after missed tries, for this word only. */
@@ -413,7 +415,14 @@ export class PracticeEngine {
       this.languageUnavailable(r, 'no words for 12 s')
       return
     }
-    if (this.silentRuns >= 2) this.trouble('quiet')
+    // Listening through the noise-filtered microphone and nothing comes back: some Chrome versions
+    // hear nothing through it. Use the plain microphone from now on (on this device).
+    if (this.cleanTrack && !isLocal(r)) {
+      this.hooks.log('MIC_FILTER', 'off (no words came back through it)')
+      this.dropCleanMic()
+      this.cleanMicTried = true
+      noFilteredMic()
+    } else if (this.silentRuns >= 2) this.trouble('quiet')
     // A fresh recognizer often fixes a stuck one (iPhone).
     r.onend = null
     try { r.abort() } catch { /* not running */ }
@@ -592,6 +601,7 @@ export class PracticeEngine {
     clearTimeout(this.pauseMicTimer)
     clearTimeout(this.releaseTimer)
     clearTimeout(this.silentTimer)
+    this.silentArmed = false
     this.dropCleanMic()
     if (this.recognition) {
       this.recognition.onend = null
@@ -1005,9 +1015,16 @@ export class PracticeEngine {
       this.hooks.log('MIC_AUDIO')
       if (this.listening && !this.coachSpeaking) this.hooks.audioLive?.()
       // If 12 s of listening bring back no words at all, the recognizer is stuck: start a fresh one
-      // (or move on to the next fallback language); the second time, show microphone help.
-      clearTimeout(this.silentTimer)
-      this.silentTimer = setTimeout(() => this.onSilentMic(r), (globalThis as { __silentMs?: number }).__silentMs ?? 12_000)
+      // (or move on to the next fallback language); the second time, show microphone help. Reading
+      // restarts listening every few seconds (Iris steps in), so the timer isn't restarted with each
+      // session: before 1.20.3 it never ran out there, and a deaf microphone went unnoticed.
+      if (!this.silentArmed) {
+        this.silentArmed = true
+        this.silentTimer = setTimeout(() => {
+          this.silentArmed = false
+          this.onSilentMic(this.recognition ?? r)
+        }, (globalThis as { __silentMs?: number }).__silentMs ?? 12_000)
+      }
     }
     r.onnomatch = () => this.hooks.log('MIC_NOMATCH')
     r.onspeechstart = () => {
@@ -1021,6 +1038,7 @@ export class PracticeEngine {
     }
     r.onresult = (event) => {
       clearTimeout(this.silentTimer)
+      this.silentArmed = false
       this.silentRuns = 0
       if (isLocal(r)) this.hooks.log('LISTEN_LOCAL', `wrote down in ${lastMs} ms`)
       this.seenResults = event.results.length
@@ -1150,7 +1168,6 @@ export class PracticeEngine {
       }
     }
     r.onend = () => {
-      clearTimeout(this.silentTimer)
       this.recActive = false
       this.micOn = false
       clearTimeout(this.startWatchdog)
@@ -1222,7 +1239,7 @@ export class PracticeEngine {
       return
     }
     // First time: get the noise-suppressed microphone, then start (falls back to the normal mic).
-    if (!isLocal(r) && canFilterNoise() && !this.cleanMicTried) {
+    if (!isLocal(r) && canFilterNoise() && filteredMicOk() && !this.cleanMicTried) {
       this.cleanMicTried = true
       void getCleanMicTrack().then((t) => {
         this.cleanTrack = t
@@ -1237,7 +1254,11 @@ export class PracticeEngine {
         // It has its own (noise-filtered) microphone; the browser's filtered track isn't needed.
         if (this.cleanTrack) this.dropCleanMic()
         r.start()
-      } else if (this.cleanTrack?.readyState === 'live') r.start(this.cleanTrack)
+      } else if (this.cleanTrack?.readyState === 'live') {
+        // A pop-up mutes it; make sure it's on again (a muted track would feed the recognizer silence).
+        this.cleanTrack.enabled = true
+        r.start(this.cleanTrack)
+      }
       else r.start()
       this.recActive = true
       // If the browser never confirms the mic is on (iPhones sometimes need a tap), say so
