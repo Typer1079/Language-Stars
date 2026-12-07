@@ -2,6 +2,29 @@
 
 Versions follow major.minor.patch. The version shown in the app comes from `package.json`.
 
+## 1.21.0 — 2026-12-06
+No database update.
+- **Reading card** (`ReadingWord.tsx` → `WordCard`): a single Reading word (levels 1–15) shows on its own
+  in a card like the language card, with no chunk tiles, rhymes or claps up front (research: avoid
+  cueing from anything but the letters). A "Sound it out" button starts help.
+- **Sound boxes** (`src/lib/soundBoxes.ts`, `soundPlan`): one box per sound (letter teams `sh ch th ck ng
+  qu igh ee ea ai ay oa ou ow ar or er ir ur air ear …` kept together; vowel-consonant-e and other final
+  e silent and faded; open short words long: go/he/hi/my), clap parts for multi-syllable words (from
+  `phonics.syllables`, said via the new `syllableSay`), and "heart words" (of, to, said …) kept whole.
+  `say` is a speech-friendly spelling of each sound (mmm, sss, ah, buh). Overrides for bear, heart,
+  bread, is/his/has/as, cloud, house, long/song, wind, milk.
+- **Three-step help** (`practiceEngine.readingHelp`; hooks `readHelp(step)`, `soundAt(i | -1 | null)`):
+  each Ask Iris (or the automatic coach after silence) goes one step further: 1) boxes shown, child
+  sounds it out; 2) Iris says each sound slowly as its box lights, then asks what word it is; 3) the
+  blend sweep and the word, then the usual retry and give-up. Heart words and the brisk pace go straight
+  to step 3. Each step is logged as `HELP step N: word`. Phrases and sentences are unchanged.
+- **Meaning after success** (`src/lib/readingMeanings.ts`): a picture and a short sentence for every
+  word in levels 1–15, shown only after the word is read; the next word waits 1.7 s (0.9 s brisk) so it
+  can be seen.
+- Tests: `v121.test.ts` (boxes for every level 1–15 word, a sentence containing each word); e2e for the
+  card steps. Round e2e tests: the "Say" prompt lookup now has a 1 s timeout (no prompt shows while the
+  picture is up).
+
 ## 1.20.6 — 2026-12-06
 No database update.
 - Reading, broader acceptance for very small words (`isWordMatch` → `smallWordNear`): a one-syllable

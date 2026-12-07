@@ -30,6 +30,7 @@ import { subject, withSubjectLevel } from '../lib/subjects'
 import { SubjectTabs } from './practice/SubjectTabs'
 import { useBackgroundMic } from './practice/useBackgroundMic'
 import { QuizCard } from './practice/QuizCard'
+import { meaningOf } from '../lib/readingMeanings'
 import { ReadingWord } from './practice/ReadingWord'
 import { ReadyGate, type GateState } from './practice/ReadyGate'
 import { PhraseCard, SpanishCard } from './practice/SpanishCard'
@@ -133,6 +134,9 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
   const [listenLoad, setListenLoad] = useState<{ mb: number; name: string; saved: boolean; total: number } | null>(null)
   const [revealed, setRevealed] = useState(false)
   const [soundHint, setSoundHint] = useState<string | null>(null)
+  // Reading: the help step Iris has reached for this word, and the sound box she's saying.
+  const [readStep, setReadStep] = useState(0)
+  const [soundAt, setSoundAt] = useState<number | null>(null)
   const [asks, setAsks] = useState(0)
   const [phraseShown, setPhraseShown] = useState(false)
   const [success, setSuccess] = useState(false)
@@ -543,8 +547,11 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
         return
       }
     }
-    if (coached) engineRef.current?.praiseThen(() => { if (!shopRef.current) advanceTimer.current = setTimeout(() => advance(false), 150) })
-    else advanceTimer.current = setTimeout(() => advance(false), before.mode === 'spelling' ? 1600 : paceRef.current === 'brisk' ? 250 : 550)
+    // A Reading word with a picture and sentence: leave a moment to look at them (they're the reward,
+    // and the check that the word means something).
+    const meaningHold = before.mode === 'reading' && !it.target.includes(' ') && meaningOf(it.target) ? (paceRef.current === 'brisk' ? 900 : 1700) : 0
+    if (coached) engineRef.current?.praiseThen(() => { if (!shopRef.current) advanceTimer.current = setTimeout(() => advance(false), Math.max(150, meaningHold - 1000)) })
+    else advanceTimer.current = setTimeout(() => advance(false), before.mode === 'spelling' ? 1600 : meaningHold || (paceRef.current === 'brisk' ? 250 : 550))
   }, [advance, log, onActivity, onChange])
 
   // Latest callbacks for the engine (created once).
@@ -637,6 +644,8 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
       },
       revealSpanish: () => setRevealed(true),
       soundHint: (h) => setSoundHint(h),
+      readHelp: (n) => setReadStep(n),
+      soundAt: (i) => setSoundAt(i),
       asks: (n) => setAsks(n),
       spelling: (letters) => setSpelled(letters),
       spellWrong: (letters) => spellWrongCb.current(letters),
@@ -1031,7 +1040,8 @@ export default function Practice({ learner, onChange, onExit, saveStatus, onActi
         </div>
 
         <section className={`relative flex w-full max-w-2xl flex-col items-center justify-center rounded-3xl border-4 bg-white/95 p-6 text-center shadow-xl backdrop-blur-md transition-all duration-300 sm:p-8 ${success ? 'border-emerald-400' : 'border-indigo-100'}`}>
-          {item && reading && <ReadyGate state={holdOn ? 'off' : gate}><ReadingWord item={item} tileKey={`${learner.id}-${index}-${item.key}`} /></ReadyGate>}
+          {item && reading && <ReadyGate state={holdOn ? 'off' : gate}><ReadingWord item={item} tileKey={`${learner.id}-${index}-${item.key}`} step={readStep} soundAt={soundAt} success={success}
+            onSoundOut={() => engineRef.current?.coach()} /></ReadyGate>}
 
           {item?.spell && spellingMode && (
             <SpellingCard item={item} revealed={revealed} spelled={spelled} spellMiss={spellMiss} success={success} beeInfo={beeInfo}

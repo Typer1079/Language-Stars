@@ -136,7 +136,7 @@ test('Reading from level 31: a meaning question follows some items', async ({ pa
   // Read items until a question appears (every other item at this level).
   await expect.poll(async () => {
     if (await question.isVisible()) return true
-    const prompt = await page.getByRole('status').filter({ hasText: /Say ".+"!/ }).first().innerText().catch(() => '')
+    const prompt = await page.getByRole('status').filter({ hasText: /Say ".+"!/ }).first().innerText({ timeout: 1000 }).catch(() => '')
     const target = /Say "(.+?)"!/.exec(prompt)?.[1]
     if (target) await page.evaluate((w) => (window as unknown as { __say: (t: string) => boolean }).__say(w), target)
     return question.isVisible()
@@ -280,6 +280,8 @@ test('Spelling Bee: while typing, asking out loud for a sentence still works', a
 })
 
 test('finishing a round shows a full-screen celebration with the level and the shop', async ({ page }) => {
+  // Each Reading word holds a moment on its picture and sentence, so a full round takes longer.
+  test.setTimeout(100_000)
   const state = await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', lifetime_stars: 41, spendable_stars: 3 })] })
   await signIn(page)
   await page.getByRole('button', { name: 'Play as Ethan' }).click()
@@ -289,11 +291,11 @@ test('finishing a round shows a full-screen celebration with the level and the s
     if (await party.isVisible()) return true
     const keep = page.getByRole('button', { name: /Keep Reading/ })
     if (await keep.isVisible()) await keep.click()
-    const prompt = await page.getByRole('status').filter({ hasText: /Say ".+"!/ }).first().innerText().catch(() => '')
+    const prompt = await page.getByRole('status').filter({ hasText: /Say ".+"!/ }).first().innerText({ timeout: 1000 }).catch(() => '')
     const target = /Say "(.+?)"!/.exec(prompt)?.[1]
     if (target) await page.evaluate((w) => (window as unknown as { __say: (t: string) => boolean }).__say(w), target)
     return party.isVisible()
-  }, { timeout: 60000, intervals: [700] }).toBe(true)
+  }, { timeout: 85000, intervals: [700] }).toBe(true)
   await expect(party).toContainText(/Level \d+/)
   await expect(party).toContainText(/this round/)
   await expect.poll(() => state.learners[0].lifetime_stars).toBeGreaterThan(41)
@@ -671,7 +673,7 @@ test('combos: five clean answers in a row earn double stars', async ({ page }) =
     if (await badge.isVisible()) return true
     const keep = page.getByRole('button', { name: /Keep Reading/ })
     if (await keep.isVisible()) await keep.click()
-    const prompt = await page.getByRole('status').filter({ hasText: /Say ".+"!/ }).first().innerText().catch(() => '')
+    const prompt = await page.getByRole('status').filter({ hasText: /Say ".+"!/ }).first().innerText({ timeout: 1000 }).catch(() => '')
     const target = /Say "(.+?)"!/.exec(prompt)?.[1]
     if (target) await page.evaluate((w) => (window as unknown as { __say: (t: string) => boolean }).__say(w), target)
     return badge.isVisible()
@@ -702,6 +704,8 @@ test('quests & badges tab: streak, today’s quests, weekly quest and badges wit
 })
 
 test('finishing a round pays a new badge once and shows it in the celebration', async ({ page }) => {
+  // Each Reading word holds a moment on its picture and sentence, so a full round takes longer.
+  test.setTimeout(100_000)
   const state = await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', lifetime_stars: 41, spendable_stars: 3 })] })
   for (let i = 0; i < 11; i++) state.rounds.push(pastRound(20 + i))
   await signIn(page)
@@ -712,11 +716,11 @@ test('finishing a round pays a new badge once and shows it in the celebration', 
     if (await party.isVisible()) return true
     const keep = page.getByRole('button', { name: /Keep Reading/ })
     if (await keep.isVisible()) await keep.click()
-    const prompt = await page.getByRole('status').filter({ hasText: /Say ".+"!/ }).first().innerText().catch(() => '')
+    const prompt = await page.getByRole('status').filter({ hasText: /Say ".+"!/ }).first().innerText({ timeout: 1000 }).catch(() => '')
     const target = /Say "(.+?)"!/.exec(prompt)?.[1]
     if (target) await page.evaluate((w) => (window as unknown as { __say: (t: string) => boolean }).__say(w), target)
     return party.isVisible()
-  }, { timeout: 60000, intervals: [700] }).toBe(true)
+  }, { timeout: 85000, intervals: [700] }).toBe(true)
   await expect(party).toContainText('Bronze badge: Word Power')
   await expect.poll(() => ((state.learners[0].rewards?.claimed as string[] | undefined) ?? []).includes('b:words:bronze')).toBe(true)
 })
@@ -1577,4 +1581,36 @@ test('a short word at a low level: other voices switch it to Hold to talk at onc
   await page.getByRole('button', { name: /^Next/ }).click()
   await expect(page.getByText('Word 2 of 10')).toBeVisible()
   await expect(page.getByTestId('hold-to-talk')).toHaveCount(0)
+})
+
+test('Reading card: the word alone first, then sound boxes, Iris’s sounds, the word, and the picture only after reading it', async ({ page }) => {
+  await mockSupabase(page, { learners: [learner({ id: 'l1', display_name: 'Ethan', reading_level: 2, reading_best: 2, lifetime_stars: 30 })] })
+  await signIn(page)
+  await page.getByRole('button', { name: 'Play as Ethan' }).click()
+  await page.locator('main button:has-text("Listen"), main button:has-text("Tap")').first().click()
+  const card = page.getByTestId('reading-card')
+  await expect(card).toBeVisible()
+  const word = (await page.getByTestId('reading-word').innerText()).trim()
+  // Nothing but the word to start: no boxes, no picture.
+  await expect(page.getByTestId('sound-boxes')).toHaveCount(0)
+  await expect(page.getByTestId('reading-meaning')).toHaveCount(0)
+  // Step 1: the sound boxes, one per sound.
+  await page.getByTestId('sound-it-out').click()
+  const boxes = page.getByTestId('sound-boxes')
+  await expect(boxes).toHaveAttribute('data-step', '1')
+  await expect(page.getByTestId('sound-box')).not.toHaveCount(0)
+  expect((await page.getByTestId('sound-box').allInnerTexts()).join('')).toBe(word)
+  // Step 2 and 3: asking again goes further.
+  await page.waitForTimeout(800)
+  await page.getByRole('button', { name: /Ask Iris/ }).click()
+  await expect(boxes).toHaveAttribute('data-step', '2')
+  await page.waitForTimeout(800)
+  await page.getByRole('button', { name: /Ask Iris/ }).click()
+  await expect(boxes).toHaveAttribute('data-step', '3')
+  // Read it: the picture and sentence appear.
+  await expect.poll(async () => {
+    await page.evaluate((w) => (window as unknown as { __say: (t: string) => boolean }).__say(w), word)
+    return page.getByTestId('reading-meaning').isVisible()
+  }, { timeout: 15000, intervals: [500] }).toBe(true)
+  await expect(page.getByTestId('reading-meaning')).toContainText(new RegExp(word, 'i'))
 })

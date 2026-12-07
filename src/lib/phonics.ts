@@ -136,6 +136,11 @@ export function syllables(word: string): string[] {
   return SYLLABLES[w]?.show ?? autoSyllables(w)
 }
 
+/** How to say each clap-able part, where the written part would be misread (null: say it as written). */
+export function syllableSay(word: string): string[] | null {
+  return SYLLABLES[word.toLowerCase()]?.say ?? null
+}
+
 /** Up to two everyday words that rhyme with this one. */
 export function rhymesFor(word: string): string[] {
   const w = word.toLowerCase()

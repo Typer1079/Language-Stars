@@ -10,6 +10,12 @@ Live site: `https://typer1079.github.io/Language-Stars/` · Public pages: `#/pri
 
 Current version: see `version` in `package.json` and [CHANGELOG.md](CHANGELOG.md).
 
+**How Reading teaches (1.21):** a single word shows alone first (no picture or hint, so the child looks
+at the letters). Help comes a step at a time: sound boxes (one per sound), then Iris says each sound
+while its box lights up and the child blends, then Iris says the word. The picture and a short
+sentence show only after the word is read. Based on systematic phonics, blending routines with Elkonin
+boxes, and avoiding picture/context guessing (three-cueing).
+
 ## Glossary (use these words in screens, code and the database)
 | Word | Meaning |
 |---|---|
@@ -153,6 +159,8 @@ src/
     speech.ts, mic.ts     speech recognition, voices, microphone
     match.ts, spelling.ts "did they say it?" (sound-alikes, numbers, slips), spelling letters
     curriculum.ts, readingAdvanced.ts, spellingWords.ts, wordBanks.ts   what's practiced at each level
+    soundBoxes.ts, phonics.ts, readingMeanings.ts   Reading card: sound boxes, clap parts, heart
+                          words; the picture + sentence shown after a word is read
     progress.ts, stats.ts, ranks.ts, stickers.ts                       stars, levels, graphs, ranks
     learnersApi.ts, problems.ts                                        database reads/writes
     subjects.ts           every subject in one list: names, icons, colors, voice, level columns

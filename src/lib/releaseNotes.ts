@@ -12,6 +12,18 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.21.0',
+    date: '2026-12-06',
+    title: 'A new Reading card that teaches sounding words out',
+    items: [
+      '📖 Reading words now show on a card, like the language cards: just the word first, so your child looks at the letters instead of guessing.',
+      '🔊 “Sound it out” splits the word into sound boxes, one per sound, with letter teams like sh, ee and igh kept together. A silent e is shown faded. Longer words split into parts to clap.',
+      '🪜 Asking Iris now helps a step at a time: first the sound boxes, then Iris says each sound as its box lights up so your child can blend them, then Iris blends it and says the word.',
+      '❤️ Words that don’t sound out the usual way (of, to) are “heart words”, learned by heart.',
+      '🖼️ After reading a word, a picture and a short sentence show what it means. They come only after reading, never as a clue first.',
+    ],
+  },
+  {
     version: '1.20.6',
     date: '2026-12-06',
     title: 'Small words are easier to get right',

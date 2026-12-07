@@ -6,6 +6,7 @@ import { canFilterNoise, createRecognition, getCleanMicTrack, releaseCleanMic, s
 import type { Mode } from './types'
 import { ENCOURAGING_NICKNAMES } from './wordBanks'
 import { wordHelp } from './phonics'
+import { soundPlan } from './soundBoxes'
 import { beeRequest, extractLetters, judgeSpelling, sayLetters, wantsRestart, type BeeRequest } from './spelling'
 import { subject } from './subjects'
 import { DOWNLOAD_MB, isLocal, lastMs, lastScoreMs, localFor, LocalRecognition, modelSaved, releaseLocalMic, scorePhrase } from './localListening'
@@ -77,6 +78,13 @@ export interface EngineHooks {
   micTrouble?(kind: 'busy' | 'nostart' | 'quiet'): void
   /** Sound is actually coming in from the microphone now (not just "starting"). */
   audioLive?(): void
+  /**
+   * Reading: how far Iris's help has gone for this word. 0 none; 1 sound boxes shown (the child
+   * sounds it out); 2 Iris says each sound (the child blends); 3 Iris says the word.
+   */
+  readHelp?(step: number): void
+  /** Reading: the sound box Iris is saying now (its index), -1 for the blend sweep, null for none. */
+  soundAt?(i: number | null): void
   /** Hold to talk turned on (by Ask Iris, for this word) or back off (next word). */
   holdChanged?(on: boolean): void
   /**
@@ -133,6 +141,8 @@ export class PracticeEngine {
   private typingMode = false
   /** Languages: how many times Iris has been asked about this item (each time helps a bit more). */
   private asks = 0
+  /** Reading: the help step reached for this word (see readHelp). */
+  private readStep = 0
   private lastAsk = 0
   private listening = false
   private coachSpeaking = false
@@ -255,6 +265,7 @@ export class PracticeEngine {
     this.heardSoFar = ''
     this.typingMode = false
     this.asks = 0
+    this.readStep = 0
     this.englishTries = 0
     this.misses = 0
     this.holdFlush = false
@@ -269,6 +280,8 @@ export class PracticeEngine {
     this.hooks.selfCheck?.(false)
     this.hooks.soundHint?.(null)
     this.hooks.asks?.(0)
+    this.hooks.readHelp?.(0)
+    this.hooks.soundAt?.(null)
   }
 
   /**
@@ -541,8 +554,10 @@ export class PracticeEngine {
     // Asking Iris mid-greeting or mid-cheer interrupts it. Asking again while she's helping does
     // nothing, except in a language, where it moves on to the next, more detailed kind of help.
     const langItem = Boolean(this.lang && this.item?.spanish)
+    // A single Reading word: each ask is the next step of help (sound boxes → sounds → the word).
+    const stepped = this.mode === 'reading' && Boolean(this.item) && !this.item!.target.includes(' ')
     if (this.solved || this.paused || !this.item) return
-    if (this.coachingActive && (!langItem || Date.now() - this.lastAsk < 700)) return
+    if (this.coachingActive && (!(langItem || stepped) || Date.now() - this.lastAsk < 700)) return
     this.lastAsk = Date.now()
     const gen = ++this.gen
     this.stopListening(true)
@@ -580,6 +595,7 @@ export class PracticeEngine {
         'Next word coming up!', word)
       return
     }
+    if (stepped) return this.readingHelp(gen, word, callout)
     if (this.pace === 'brisk') {
       this.hooks.feedback(`Iris: "${word}"`, 'Listen, then say it', 'coach')
       this.coachSequence(gen, [{ text: word, lang: 'en-US' }], [{ text: word, lang: 'en-US' }], 'Next one!', word)
@@ -607,6 +623,72 @@ export class PracticeEngine {
       'Next word coming up!',
       `Target: "${word}"`,
     )
+  }
+
+  /**
+   * Reading help in three steps, each a bit more (research: teach children to decode, don't just
+   * give the answer). 1) The sound boxes appear and the child sounds it out. 2) Iris says each
+   * sound, lighting its box, and the child blends. 3) Iris blends it and says the word; the child
+   * says it back. Heart words (of, to, said) don't sound out, so they go straight to step 3.
+   * Brisk learners get the word right away, as before.
+   */
+  private readingHelp(gen: number, word: string, callout: string) {
+    const plan = soundPlan(word)
+    const parts = plan.kind === 'parts'
+    const en = (text: string, rate?: number): VoiceSegment => ({ text, lang: 'en-US', ...(rate ? { rate } : {}) })
+    this.readStep = this.pace === 'brisk' || plan.kind === 'heart' ? 3 : Math.min(3, this.readStep + 1)
+    const step = this.readStep
+    this.hooks.readHelp?.(step)
+    this.hooks.soundAt?.(null)
+    this.hooks.log('HELP', `step ${step}: ${word}`)
+    const thenListen = () => {
+      if (gen !== this.gen || this.solved) {
+        this.coachingActive = false
+        return
+      }
+      this.coachingActive = false
+      this.listenWindow(this.listenMs, this.onSilence(gen))
+    }
+
+    if (step === 1) {
+      this.hooks.feedback(parts ? '👏 Clap it out' : '🔊 Sound it out', parts ? 'Say each part, then put them together' : 'Say each sound, then blend them together', 'coach')
+      this.say([en(parts ? `Let's clap it out. Say each part, then put them together, ${callout}.` : `Let's sound it out. Say each sound, then blend them together, ${callout}.`)], thenListen)
+      return
+    }
+
+    if (step === 2) {
+      const spoken = plan.boxes.map((b, i) => ({ b, i })).filter((x) => !x.b.silent && x.b.say)
+      this.hooks.feedback(parts ? 'Listen to each part' : 'Listen to each sound', 'Then put them together: what word is it?', 'coach')
+      const next = (k: number) => {
+        if (gen !== this.gen || this.solved) {
+          this.hooks.soundAt?.(null)
+          this.coachingActive = false
+          return
+        }
+        if (k >= spoken.length) {
+          this.hooks.soundAt?.(null)
+          this.say([en(parts ? 'Now put the parts together. What word is it?' : 'Now blend them together. What word is it?')], thenListen)
+          return
+        }
+        this.hooks.soundAt?.(spoken[k].i)
+        this.say([en(spoken[k].b.say, 0.75)], () => {
+          this.turnTimer = setTimeout(() => next(k + 1), 220)
+        })
+      }
+      this.say([en(parts ? 'Listen to the parts.' : 'Listen to the sounds.')], () => next(0))
+      return
+    }
+
+    // Step 3: Iris blends it (the sweep under the boxes) and says the word.
+    const sounds = plan.boxes.filter((b) => !b.silent && b.say).map((b) => b.say)
+    this.hooks.feedback(`Iris: "${word}"`, plan.kind === 'heart' ? '❤️ A heart word: learn it by heart' : `${plan.boxes.filter((b) => !b.silent).map((b) => b.letters).join(' · ')} → ${word}`, 'coach')
+    this.hooks.soundAt?.(-1)
+    const intro: VoiceSegment[] = this.pace === 'brisk'
+      ? [en(word)]
+      : plan.kind === 'heart'
+        ? [en(`This is a heart word. It doesn't sound out the usual way. It says ${word}. ${word}! Now you say it, ${callout}.`)]
+        : [en(sounds.join('... '), 0.8), en(`${word}! Now you say ${word}, ${callout}.`)]
+    this.coachSequence(gen, intro, [en(`Almost! Say ${word}.`)], 'Next word coming up!', `Target: "${word}"`)
   }
 
   /** After a coached success: praise, then continue. */
